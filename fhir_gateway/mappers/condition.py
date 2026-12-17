@@ -45,10 +45,13 @@ def to_fhir(encounter, diagnosis_row):
 		"encounter": {"reference": f"Encounter/{encounter.name}"},
 	}
 	if encounter.practitioner:
-		resource["recorder"] = {"reference": f"Practitioner/{encounter.practitioner}"}
+		practitioner = {"reference": f"Practitioner/{encounter.practitioner}"}
+		resource["recorder"] = practitioner
+		resource["asserter"] = practitioner
 	recorded = combine_date_time(encounter.encounter_date, encounter.encounter_time)
 	if recorded:
 		resource["recordedDate"] = recorded
+		resource["onsetDateTime"] = recorded
 	return resource
 
 

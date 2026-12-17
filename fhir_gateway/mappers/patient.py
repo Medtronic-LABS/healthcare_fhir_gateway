@@ -3,6 +3,7 @@
 from functools import partial
 
 from fhir_gateway.mappers._shared import (
+	PATIENT_IDENTIFIER_SYSTEM,
 	as_str_datetime,
 	get_doc,
 	search_docs,
@@ -39,7 +40,7 @@ def to_fhir(doc):
 		"resourceType": RESOURCE_TYPE,
 		"id": doc.name,
 		"active": doc.status == "Active",
-		"identifier": [{"system": "urn:fhir-gateway:patient", "value": doc.name}],
+		"identifier": [{"system": PATIENT_IDENTIFIER_SYSTEM, "value": doc.name}],
 		"name": [
 			{
 				"text": name_text,

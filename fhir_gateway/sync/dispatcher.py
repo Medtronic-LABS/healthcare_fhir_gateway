@@ -16,6 +16,8 @@ and because the attempt was already counted, a row that keeps dying is eventuall
 rather than retried forever. The destination is still expected to be idempotent on the event-id
 header for whatever slips through."""
 
+from typing import NamedTuple
+
 import frappe
 import requests
 from frappe.utils import add_to_date, get_datetime, now_datetime
@@ -37,6 +39,28 @@ _FHIR_JSON = "application/fhir+json"
 
 # _post outcomes
 _DELIVERED, _RETRY, _REJECTED = "delivered", "retry", "rejected"
+
+# How much of a destination's reply is kept on the delivery row. Replies are small acknowledgements,
+# but a destination may echo what it was sent, so the excerpt is capped rather than stored whole.
+RESPONSE_EXCERPT_CHARS = 300
+
+
+class Attempt(NamedTuple):
+	"""What one POST came to. `http_status` / `response_excerpt` are None when no reply arrived."""
+
+	outcome: str
+	error: str | None = None
+	http_status: int | None = None
+	response_excerpt: str | None = None
+
+
+def _excerpt(response):
+	"""Start of the reply body as single-line text, at most RESPONSE_EXCERPT_CHARS long."""
+	raw = response.content[: RESPONSE_EXCERPT_CHARS * 4].decode(
+		response.encoding or "utf-8", errors="replace"
+	)
+	return " ".join(raw.split())[:RESPONSE_EXCERPT_CHARS] or None
+
 
 # Raised by requests before anything is sent: a configuration error no retry can fix.
 _UNSENDABLE = (
@@ -98,10 +122,9 @@ def attempt_delivery(delivery_name):
 	delivery, destination, event = claim
 	if delivery.attempt_count > (destination.max_retry_attempts or 0) + 1:
 		# Every allowed attempt was already started; the last one(s) never finished.
-		status = _record(delivery, destination, _REJECTED, "Attempt did not complete")
+		status = _record(delivery, destination, Attempt(_REJECTED, "Attempt did not complete"))
 	else:
-		outcome, error = _post(destination, event)
-		status = _record(delivery, destination, outcome, error)
+		status = _record(delivery, destination, _post(destination, event))
 	frappe.db.commit()
 	if status == "Dead-lettered":
 		alerts.notify_dead_letter(frappe.get_doc(DELIVERY, delivery_name), event, destination)
@@ -131,8 +154,14 @@ def _claim(delivery_name):
 	return delivery, destination, frappe.get_doc(EVENT, delivery.sync_event)
 
 
-def _record(delivery, destination, outcome, error):
-	values = {"last_error": error}
+def _record(delivery, destination, attempt):
+	values = {
+		"last_error": attempt.error,
+		# an Int column cannot be NULL: 0 reads as "no reply"
+		"last_http_status": attempt.http_status or 0,
+		"last_response_excerpt": attempt.response_excerpt,
+	}
+	outcome = attempt.outcome
 	if outcome == _DELIVERED:
 		values.update(status="Delivered", delivered_at=now_datetime(), next_attempt_at=None)
 	elif outcome == _RETRY and delivery.attempt_count <= (destination.max_retry_attempts or 0):
@@ -145,8 +174,8 @@ def _record(delivery, destination, outcome, error):
 
 
 def _post(destination, event):
-	"""Returns (outcome, short error | None). The error never carries a credential, the
-	Authorization header, a URL or a traceback."""
+	"""Returns an `Attempt`. The error never carries a credential, the Authorization header, a URL or
+	a traceback."""
 	headers = {"Content-Type": _FHIR_JSON, "Accept": _FHIR_JSON}
 	if destination.event_id_header_name:
 		headers[destination.event_id_header_name] = event.event_id
@@ -166,23 +195,24 @@ def _post(destination, event):
 			},
 		)
 	except auth.UnsupportedAuthType:
-		return _REJECTED, f"Unsupported auth type {destination.auth_type}"
+		return Attempt(_REJECTED, f"Unsupported auth type {destination.auth_type}")
 
 	url = f"{destination.base_url.rstrip('/')}/{event.resource_type}"
 	try:
 		response = requests.post(url, **request_kwargs)
 	except _UNSENDABLE as e:
-		return _REJECTED, type(e).__name__
+		return Attempt(_REJECTED, type(e).__name__)
 	except requests.RequestException as e:
 		# timeout / connection refused / DNS: no answer at all, so worth retrying
-		return _RETRY, type(e).__name__
+		return Attempt(_RETRY, type(e).__name__)
 	except Exception as e:
 		# Anything else (e.g. UnicodeEncodeError from a non-latin-1 header value) is a request that
 		# can never be sent as configured. Classify it rather than let the job die and the row be
 		# re-picked forever.
-		return _REJECTED, type(e).__name__
+		return Attempt(_REJECTED, type(e).__name__)
 	code = response.status_code
+	excerpt = _excerpt(response)
 	if 200 <= code < 300:
-		return _DELIVERED, None
+		return Attempt(_DELIVERED, None, code, excerpt)
 	error = f"HTTP {code} {response.reason or ''}".strip()
-	return (_RETRY if code == 429 or code >= 500 else _REJECTED), error
+	return Attempt(_RETRY if code == 429 or code >= 500 else _REJECTED, error, code, excerpt)

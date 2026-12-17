@@ -16,8 +16,15 @@ from typing import NamedTuple
 
 import frappe
 
-from fhir_gateway.mappers import condition, encounter, medication_request, observation, service_request
-from fhir_gateway.sync import outbox
+from fhir_gateway.mappers import (
+	chief_complaint,
+	condition,
+	encounter,
+	medication_request,
+	observation,
+	service_request,
+)
+from fhir_gateway.sync import outbox, patient_identity
 
 _SAVEPOINT = "fhir_gateway_sync"
 _ENCOUNTER = "Patient Encounter"
@@ -38,6 +45,9 @@ def _patient_encounter(doc):
 		SyncEvent(condition.RESOURCE_TYPE, condition.to_fhir(doc, row), row.doctype, row.name)
 		for row in doc.diagnosis
 	]
+	complaint = chief_complaint.to_fhir(doc)
+	if complaint:
+		events.append(SyncEvent(chief_complaint.RESOURCE_TYPE, complaint, doc.doctype, doc.name))
 	return events
 
 
@@ -55,7 +65,13 @@ _BUILDERS = {
 
 
 def build_events(doc):
-	return _BUILDERS[doc.doctype](doc)
+	"""The doc's events, each naming its patient the way a destination keys patients (see
+	patient_identity). One lookup serves every event: they all belong to this doc's patient."""
+	events = _BUILDERS[doc.doctype](doc)
+	if not events:
+		return events
+	subject = patient_identity.subject_for(doc.patient)
+	return [e._replace(payload=patient_identity.apply(e.payload, subject)) for e in events]
 
 
 def _encounter_of(doc):

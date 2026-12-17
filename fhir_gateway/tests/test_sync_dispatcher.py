@@ -146,6 +146,47 @@ class TestSyncDispatcher(unittest.TestCase):
 		self.assertEqual(delivery.status, "Failed")
 		self.assertTrue(delivery.last_error)
 
+	def test_reply_status_and_excerpt_are_recorded_on_success(self):
+		with LoopbackServer([202]) as server:
+			name = self._delivery(server.url)
+			dispatcher.attempt_delivery(name)
+
+		delivery = self._reload(name)
+		self.assertEqual(delivery.status, "Delivered")
+		self.assertEqual(delivery.last_http_status, 202)
+		self.assertEqual(delivery.last_response_excerpt, '{"ok": true}')
+
+	def test_reply_status_and_excerpt_are_recorded_on_error(self):
+		with LoopbackServer([500]) as server:
+			name = self._delivery(server.url)
+			dispatcher.attempt_delivery(name)
+
+		delivery = self._reload(name)
+		self.assertEqual(delivery.last_http_status, 500)
+		self.assertTrue(delivery.last_response_excerpt)
+
+	def test_no_reply_leaves_status_and_excerpt_empty(self):
+		name = self._delivery(closed_port_url())
+		dispatcher.attempt_delivery(name)
+
+		delivery = self._reload(name)
+		self.assertFalse(delivery.last_http_status)
+		self.assertFalse(delivery.last_response_excerpt)
+
+	def test_excerpt_is_single_line_and_capped(self):
+		body = ("line one\n\n  line   two " + "x" * 1000).encode()
+		excerpt = dispatcher._excerpt(frappe._dict(content=body, encoding=None))
+
+		self.assertTrue(excerpt.startswith("line one line two xxx"))
+		self.assertEqual(len(excerpt), dispatcher.RESPONSE_EXCERPT_CHARS)
+		self.assertNotIn("\n", excerpt)
+
+	def test_excerpt_is_none_for_an_empty_body_and_tolerates_bad_bytes(self):
+		self.assertIsNone(dispatcher._excerpt(frappe._dict(content=b"  \n ", encoding=None)))
+		self.assertEqual(
+			dispatcher._excerpt(frappe._dict(content=b"ok \xff done", encoding=None)), "ok \ufffd done"
+		)
+
 	def test_exhausted_retries_dead_letter(self):
 		with LoopbackServer([500]) as server, patch.object(alerts, "alert_webhook_url", return_value=None):
 			name = self._delivery(server.url, max_retry_attempts=1)
@@ -191,7 +232,7 @@ class TestSyncDispatcher(unittest.TestCase):
 					as_dict=True,
 				)
 			)
-			return dispatcher._DELIVERED, None
+			return dispatcher.Attempt(dispatcher._DELIVERED)
 
 		name = self._delivery(closed_port_url())
 		with patch.object(dispatcher, "_post", side_effect=fake_post):
