@@ -3,6 +3,7 @@
 import frappe
 
 UCUM_SYSTEM = "http://unitsofmeasure.org"
+PATIENT_IDENTIFIER_SYSTEM = "urn:fhir-gateway:patient"
 SNOMED_SYSTEM = "http://snomed.info/sct"
 LOINC_SYSTEM = "http://loinc.org"
 OBSERVATION_CATEGORY_SYSTEM = "http://terminology.hl7.org/CodeSystem/observation-category"
