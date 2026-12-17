@@ -16,7 +16,14 @@ from typing import NamedTuple
 
 import frappe
 
-from fhir_gateway.mappers import condition, encounter, medication_request, observation, service_request
+from fhir_gateway.mappers import (
+	chief_complaint,
+	condition,
+	encounter,
+	medication_request,
+	observation,
+	service_request,
+)
 from fhir_gateway.sync import outbox
 
 _SAVEPOINT = "fhir_gateway_sync"
@@ -38,6 +45,9 @@ def _patient_encounter(doc):
 		SyncEvent(condition.RESOURCE_TYPE, condition.to_fhir(doc, row), row.doctype, row.name)
 		for row in doc.diagnosis
 	]
+	complaint = chief_complaint.to_fhir(doc)
+	if complaint:
+		events.append(SyncEvent(chief_complaint.RESOURCE_TYPE, complaint, doc.doctype, doc.name))
 	return events
 
 

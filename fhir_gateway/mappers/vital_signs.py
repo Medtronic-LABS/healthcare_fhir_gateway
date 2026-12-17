@@ -7,7 +7,7 @@ one Observation per reading. `observation.py` is the public resourceType surface
 builds the resource for a Vital Signs source row.
 """
 
-from fhir_gateway.mappers._shared import as_float, as_str_datetime, combine_date_time
+from fhir_gateway.mappers._shared import UCUM_SYSTEM, as_float, as_str_datetime, combine_date_time
 
 DOCTYPE = "Vital Signs"
 
@@ -49,7 +49,8 @@ def to_fhir(doc):
 		components.append(
 			{
 				"code": {"coding": [{"system": "http://loinc.org", "code": code, "display": display}]},
-				"valueQuantity": {"value": value, "unit": unit},
+				# every unit above is already a UCUM code, so it doubles as the coded form
+				"valueQuantity": {"value": value, "unit": unit, "system": UCUM_SYSTEM, "code": unit},
 			}
 		)
 

@@ -19,7 +19,7 @@ Besides the read API, the gateway pushes newly-**submitted** clinical records to
 
 | Submitted doctype | Pushed as |
 |---|---|
-| Patient Encounter | `Encounter`, plus one `Condition` per diagnosis row |
+| Patient Encounter | `Encounter`, plus one `Condition` per diagnosis row and, when symptoms were recorded, one chief-complaint `Observation` (LOINC 33747-0) |
 | Observation, Vital Signs | `Observation` |
 | Medication Request | `MedicationRequest` |
 | Service Request | `ServiceRequest` |

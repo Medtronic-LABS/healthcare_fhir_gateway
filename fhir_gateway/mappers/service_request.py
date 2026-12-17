@@ -8,6 +8,7 @@ so `code.text` is the template's name and `code.coding` comes from the request's
 table when present."""
 
 from fhir_gateway.mappers._shared import (
+	SNOMED_SYSTEM,
 	as_str_datetime,
 	code_value_string,
 	codification_to_coding,
@@ -16,6 +17,10 @@ from fhir_gateway.mappers._shared import (
 )
 
 DOCTYPE = "Service Request"
+_LAB_TEMPLATE_DOCTYPE = "Lab Test Template"
+_LAB_CATEGORY = {
+	"coding": [{"system": SNOMED_SYSTEM, "code": "108252007", "display": "Laboratory procedure"}]
+}
 RESOURCE_TYPE = "ServiceRequest"
 
 
@@ -36,6 +41,11 @@ def to_fhir(doc):
 
 	if doc.practitioner:
 		resource["requester"] = {"reference": f"Practitioner/{doc.practitioner}"}
+	if doc.template_dt == _LAB_TEMPLATE_DOCTYPE:
+		resource["category"] = [_LAB_CATEGORY]
+	occurrence = combine_date_time(doc.occurrence_date, doc.occurrence_time)
+	if occurrence:
+		resource["occurrenceDateTime"] = occurrence
 	authored_on = combine_date_time(doc.order_date, doc.order_time)
 	if authored_on:
 		resource["authoredOn"] = authored_on

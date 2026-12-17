@@ -2,6 +2,7 @@
 
 from functools import partial
 
+from fhir_gateway.mappers import chief_complaint
 from fhir_gateway.mappers._shared import (
 	as_str_datetime,
 	codification_to_coding,
@@ -43,11 +44,14 @@ def to_fhir(doc):
 		},
 		"subject": {"reference": f"Patient/{doc.patient}"},
 	}
+	if doc.patient_name:
+		resource["subject"]["display"] = doc.patient_name
 	if doc.appointment_type:
 		resource["type"] = [{"text": doc.appointment_type}]
 	if doc.practitioner:
 		participant = {"individual": {"reference": f"Practitioner/{doc.practitioner}"}}
 		if doc.practitioner_name:
+			participant["individual"]["display"] = doc.practitioner_name
 			participant["type"] = [{"text": doc.practitioner_name}]
 		resource["participant"] = [participant]
 	if doc.appointment:
@@ -55,9 +59,15 @@ def to_fhir(doc):
 	start = combine_date_time(doc.encounter_date, doc.encounter_time)
 	if start:
 		resource["period"] = {"start": start}
+	reason_code = []
 	coding = codification_to_coding(doc.codification_table)
 	if coding:
-		resource["reasonCode"] = [{"coding": coding}]
+		reason_code.append({"coding": coding})
+	complaints = chief_complaint.complaint_text(doc)
+	if complaints:
+		reason_code.append({"text": complaints})
+	if reason_code:
+		resource["reasonCode"] = reason_code
 	if doc.modified:
 		resource["meta"] = {"lastUpdated": as_str_datetime(doc.modified)}
 	return resource
