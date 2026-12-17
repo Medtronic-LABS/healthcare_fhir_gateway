@@ -18,13 +18,16 @@ def alert_webhook_url():
 	return frappe.conf.get("alert_webhook_url") or os.environ.get("ALERT_WEBHOOK_URL")
 
 
-def notify_dead_letter(delivery, event, destination):
+def notify_dead_letter(delivery, event, destination, more=0):
+	"""`more` is how many other deliveries dead-lettered in the same request (a Bundle): one alert
+	covers them all."""
 	url = alert_webhook_url()
 	if not url:
 		return
 	text = (
-		f"FHIR sync dead-lettered ({frappe.local.site}): {event.resource_type} event {event.name} "
-		f"-> {destination.name}: {delivery.last_error}"
+		f"FHIR sync dead-lettered ({frappe.local.site}): {event.resource_type} event {event.name}"
+		+ (f" (+{more} more in the same Bundle)" if more else "")
+		+ f" -> {destination.name}: {delivery.last_error}"
 	)
 	try:
 		requests.post(url, json={"text": text}, timeout=_TIMEOUT_SECONDS).raise_for_status()

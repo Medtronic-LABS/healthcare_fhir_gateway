@@ -16,6 +16,9 @@
   "resource_types",
   "timeout_seconds",
   "max_retry_attempts",
+  "delivery_mode",
+  "bundle_type",
+  "bundle_max_entries",
   "section_headers",
   "event_id_header_name",
   "correlation_id_header_name",
@@ -119,10 +122,37 @@
    "fieldtype": "Table",
    "label": "Extra Headers",
    "options": "FHIR Sync Destination Header"
+  },
+  {
+   "default": "Single resource",
+   "description": "Single resource: each resource is POSTed to {base_url}/{resource_type}. Bundle: the resources of one submit are POSTed together to {base_url}/Bundle.",
+   "fieldname": "delivery_mode",
+   "fieldtype": "Select",
+   "label": "Delivery Mode",
+   "options": "Single resource\nBundle",
+   "reqd": 1
+  },
+  {
+   "default": "transaction",
+   "depends_on": "eval:doc.delivery_mode=='Bundle'",
+   "description": "transaction and batch entries carry a request block; a collection does not. A transaction is all-or-nothing at the destination.",
+   "fieldname": "bundle_type",
+   "fieldtype": "Select",
+   "label": "Bundle Type",
+   "options": "transaction\nbatch\ncollection"
+  },
+  {
+   "default": "50",
+   "depends_on": "eval:doc.delivery_mode=='Bundle'",
+   "description": "Most resources in one Bundle; a larger group is sent as several Bundles.",
+   "fieldname": "bundle_max_entries",
+   "fieldtype": "Int",
+   "label": "Bundle Max Entries",
+   "non_negative": 1
   }
  ],
  "links": [],
- "modified": "2026-10-29 12:00:00.000000",
+ "modified": "2026-12-17 15:00:00.000000",
  "modified_by": "Administrator",
  "module": "FHIR Gateway",
  "name": "FHIR Sync Destination",
