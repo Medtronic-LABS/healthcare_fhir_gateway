@@ -12,6 +12,7 @@
   "attempt_count",
   "next_attempt_at",
   "delivered_at",
+  "bundle_id",
   "last_error",
   "last_http_status",
   "last_response_excerpt"
@@ -91,11 +92,18 @@
    "fieldtype": "Small Text",
    "label": "Last Response Excerpt",
    "read_only": 1
+  },
+  {
+   "description": "Set when this delivery travelled in a Bundle: every delivery with the same id was sent in the same request.",
+   "fieldname": "bundle_id",
+   "fieldtype": "Data",
+   "label": "Bundle ID",
+   "read_only": 1
   }
  ],
  "in_create": 1,
  "links": [],
- "modified": "2026-12-17 14:10:00.000000",
+ "modified": "2026-12-17 15:00:00.000000",
  "modified_by": "Administrator",
  "module": "FHIR Gateway",
  "name": "FHIR Sync Delivery",

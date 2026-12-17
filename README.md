@@ -32,6 +32,18 @@ plain text — never put a credential there). Each resource is `POST`ed to
 blank omits). Only records submitted after a destination exists are sent — there is no backfill, and
 cancellations/amendments are not propagated.
 
+**Delivery mode.** *Single resource* (the default) sends one request per resource. *Bundle* sends the
+resources of one submit together: every due delivery to the destination whose event shares a
+correlation id (one encounter's records) is POSTed in one FHIR `Bundle` to `{base_url}/Bundle`, up to
+*Bundle Max Entries* (default 50; a larger group goes out as several Bundles). *Bundle Type* is
+`transaction` (default), `batch` or `collection`; the first two give each entry a
+`request: {method: POST, url: <ResourceType>}` block. The Bundle's `id` and the event-id header are a
+stable hash of its member events, so a retry is recognisably the same message. A Bundle is one
+message: its outcome (status, retry, dead-letter) applies to every member and a dead-lettered
+Bundle raises one alert. A `transaction` is all-or-nothing at the destination, so one rejected
+resource dead-letters the rest of its Bundle. Which Bundle type and entry shape a channel expects is
+the destination owner's call; confirm it before switching a real channel to Bundle mode.
+
 **Delivery** is attempted right after the submit commits, and a scheduler sweep every 5 minutes
 retries anything still due. Each *FHIR Sync Delivery* ends as:
 

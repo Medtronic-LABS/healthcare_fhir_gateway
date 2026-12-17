@@ -223,11 +223,11 @@ class TestSyncDispatcher(unittest.TestCase):
 	def test_claim_counts_attempt_and_leases_before_sending(self):
 		seen = {}
 
-		def fake_post(destination, event):
+		def fake_post(destination, events, request_id):
 			seen.update(
 				frappe.db.get_value(
 					"FHIR Sync Delivery",
-					{"sync_event": event.name},
+					{"sync_event": events[0].name},
 					["attempt_count", "next_attempt_at"],
 					as_dict=True,
 				)
