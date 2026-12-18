@@ -11,6 +11,7 @@ from werkzeug.test import Client, EnvironBuilder
 from werkzeug.wrappers import Request
 
 from fhir_gateway.inbound import receive
+from fhir_gateway.tests._support import local_request
 
 
 class SiteThread:
@@ -64,10 +65,10 @@ def post_event(user, resource_type, body, event_id):
 		content_type="application/fhir+json",
 		headers={"X-Source-Event-Id": event_id},
 	).get_environ()
-	frappe.local.request = Request(environ)
-	frappe.set_user(user)
-	response = receive.handle(resource_type)
-	return response.status_code
+	with local_request(Request(environ)):
+		frappe.set_user(user)
+		response = receive.handle(resource_type)
+		return response.status_code
 
 
 def http_call(

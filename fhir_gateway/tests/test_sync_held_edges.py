@@ -11,6 +11,8 @@ from unittest.mock import patch
 
 import frappe
 from frappe.utils import add_days, now_datetime
+from werkzeug.test import EnvironBuilder
+from werkzeug.wrappers import Request
 
 from fhir_gateway import router
 from fhir_gateway.sync import dispatcher, held, retention
@@ -18,6 +20,7 @@ from fhir_gateway.tests._support import (
 	LoopbackServer,
 	ensure_appointment_type,
 	ensure_practitioner,
+	local_request,
 	make_patient,
 	make_sync_destination,
 	site_timezone,
@@ -356,7 +359,8 @@ class TestReadApiCarriesUtcInstants(HeldFixtures):
 	def test_a_get_of_a_patient_has_a_utc_last_updated_with_a_z(self):
 		patient = self._track(make_patient(first_name="Held Edge"))
 		frappe.db.commit()
-		response = router.route(f"fhir/Patient/{patient.name}")
+		with local_request(Request(EnvironBuilder(method="GET").get_environ())):
+			response = router.route(f"fhir/Patient/{patient.name}")
 		self.assertEqual(response.status_code, 200)
 		last_updated = json.loads(response.get_data())["meta"]["lastUpdated"]
 		self.assertRegex(last_updated, r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")

@@ -121,6 +121,9 @@ class InboundCase(unittest.TestCase):
 		self.enqueued = enq.start()
 		self.addCleanup(enq.stop)
 		self.addCleanup(self._clean)
+		had = hasattr(frappe.local, "request")
+		previous = getattr(frappe.local, "request", None)
+		self.addCleanup(self._restore_request, had, previous)
 
 	def _clean(self):
 		frappe.set_user("Administrator")
@@ -134,6 +137,13 @@ class InboundCase(unittest.TestCase):
 			frappe.db.set_single_value("FHIR Sync Settings", key, value)
 		frappe.db.delete("Error Log", {"method": ["like", "FHIR inbound%"]})
 		frappe.db.commit()
+
+	def _restore_request(self, had, previous):
+		"""These tests build their own requests; leaving one behind breaks every later test that calls the router."""
+		if had:
+			frappe.local.request = previous
+		elif hasattr(frappe.local, "request"):
+			del frappe.local.request
 
 	# ---- helpers
 	def resource(self, **fields):
