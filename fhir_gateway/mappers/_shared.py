@@ -1,6 +1,9 @@
 """Helpers shared by the resource mappers."""
 
+from datetime import datetime
+
 import frappe
+from frappe.utils import get_time, getdate
 
 UCUM_SYSTEM = "http://unitsofmeasure.org"
 PATIENT_IDENTIFIER_SYSTEM = "urn:fhir-gateway:patient"
@@ -113,9 +116,11 @@ def as_str_datetime(value):
 
 def combine_date_time(date_val, time_val):
 	"""Frappe keeps a record's date and time in two fields (e.g. `encounter_date`/`encounter_time`);
-	FHIR wants one dateTime. Falls back to the bare date when no time was recorded."""
+	FHIR wants one dateTime. The time arrives as a timedelta or an unpadded string (`3:46:32` for
+	03:46:32), so it is parsed and re-formatted rather than concatenated -- FHIR needs `HH:MM:SS`.
+	Falls back to the bare date when no time was recorded."""
 	if not date_val:
 		return None
 	if time_val:
-		return f"{date_val}T{time_val}"
+		return datetime.combine(getdate(date_val), get_time(time_val)).isoformat()
 	return str(date_val)
