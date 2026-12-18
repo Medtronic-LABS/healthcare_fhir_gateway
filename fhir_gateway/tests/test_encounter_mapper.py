@@ -6,7 +6,22 @@ import unittest
 import frappe
 
 from fhir_gateway.mappers import encounter as encounter_mapper
-from fhir_gateway.tests._support import ensure_appointment_type, ensure_practitioner, make_patient
+from fhir_gateway.tests._support import (
+	ensure_appointment_type,
+	ensure_practitioner,
+	make_patient,
+	site_timezone,
+)
+
+_site_tz = site_timezone()
+
+
+def setUpModule():
+	_site_tz.start()
+
+
+def tearDownModule():
+	_site_tz.stop()
 
 
 class TestEncounterMapper(unittest.TestCase):
@@ -45,7 +60,7 @@ class TestEncounterMapper(unittest.TestCase):
 		self.assertEqual(resource["id"], doc.name)
 		self.assertEqual(resource["status"], "finished")
 		self.assertEqual(resource["subject"], {"reference": f"Patient/{doc.patient}"})
-		self.assertEqual(resource["period"]["start"], "2026-01-01T10:00:00")
+		self.assertEqual(resource["period"]["start"], "2026-01-01T07:00:00Z")
 
 	def test_every_real_status_option_is_mapped(self):
 		meta = frappe.get_meta("Patient Encounter")

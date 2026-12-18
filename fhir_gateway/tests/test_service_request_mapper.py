@@ -9,6 +9,7 @@ import frappe
 
 from fhir_gateway.mappers import service_request as sr_mapper
 from fhir_gateway.mappers._shared import code_value_string, fhir_enum_code
+from fhir_gateway.tests._support import site_timezone
 
 # http://hl7.org/fhir/ValueSet/request-status
 FHIR_REQUEST_STATUSES = {"draft", "active", "on-hold", "revoked", "completed", "entered-in-error", "unknown"}
@@ -37,6 +38,17 @@ def _service_request(**overrides):
 	return frappe._dict(values)
 
 
+_site_tz = site_timezone()
+
+
+def setUpModule():
+	_site_tz.start()
+
+
+def tearDownModule():
+	_site_tz.stop()
+
+
 class TestServiceRequestMapper(unittest.TestCase):
 	def test_to_fhir_basic_shape(self):
 		resource = sr_mapper.to_fhir(_service_request())
@@ -49,7 +61,7 @@ class TestServiceRequestMapper(unittest.TestCase):
 		self.assertEqual(resource["code"], {"text": "CBC"})
 		self.assertEqual(resource["subject"], {"reference": "Patient/Ramesh Kumar"})
 		self.assertEqual(resource["requester"], {"reference": "Practitioner/HLC-PRAC-2026-00001"})
-		self.assertEqual(resource["authoredOn"], "2026-01-01T10:00:00")
+		self.assertEqual(resource["authoredOn"], "2026-01-01T07:00:00Z")
 		self.assertEqual(resource["encounter"], {"reference": "Encounter/HLC-ENC-1"})
 
 	def test_missing_status_falls_back_to_unknown(self):

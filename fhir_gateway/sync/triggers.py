@@ -24,7 +24,7 @@ from fhir_gateway.mappers import (
 	observation,
 	service_request,
 )
-from fhir_gateway.sync import outbox, patient_identity
+from fhir_gateway.sync import held, outbox, patient_identity
 
 _SAVEPOINT = "fhir_gateway_sync"
 _ENCOUNTER = "Patient Encounter"
@@ -130,10 +130,17 @@ def _write_outbox(doc):
 		return []
 	correlation_id = correlation_id_for(doc)
 	destinations = outbox.destinations_by_type([e.resource_type for e in events])
+	# The emitter takes the UPID from `subject.reference`; a patient with none cannot be attributed,
+	# so their events are written but held until a UPID is set (sync/held.py).
+	hold_reason = None if patient_identity.has_upid(doc.patient) else held.REASON_NO_UPID
 	deliveries = []
 	for event in events:
 		deliveries += outbox.enqueue_sync_event(
-			*event, correlation_id=correlation_id, destinations=destinations.get(event.resource_type)
+			*event,
+			correlation_id=correlation_id,
+			destinations=destinations.get(event.resource_type),
+			hold_reason=hold_reason,
+			held_for_patient=doc.patient if hold_reason else None,
 		)
 	return deliveries
 

@@ -11,6 +11,7 @@ import frappe
 
 from fhir_gateway.mappers import chief_complaint, condition, encounter, service_request, vital_signs
 from fhir_gateway.sync import triggers
+from fhir_gateway.tests._support import site_timezone
 
 
 def _encounter(**overrides):
@@ -39,6 +40,17 @@ def _symptoms(*names):
 	return [frappe._dict(complaint=n) for n in names]
 
 
+_site_tz = site_timezone()
+
+
+def setUpModule():
+	_site_tz.start()
+
+
+def tearDownModule():
+	_site_tz.stop()
+
+
 class TestChiefComplaintMapper(unittest.TestCase):
 	def test_one_survey_observation_with_every_complaint_on_its_own_line(self):
 		resource = chief_complaint.to_fhir(_encounter(symptoms=_symptoms("excessive thirst", "polyuria")))
@@ -51,7 +63,7 @@ class TestChiefComplaintMapper(unittest.TestCase):
 		self.assertEqual(resource["valueString"], "excessive thirst\npolyuria")
 		self.assertEqual(resource["subject"], {"reference": "Patient/PAT-1"})
 		self.assertEqual(resource["encounter"], {"reference": "Encounter/HLC-ENC-1"})
-		self.assertEqual(resource["effectiveDateTime"], "2026-04-21T22:08:03")
+		self.assertEqual(resource["effectiveDateTime"], "2026-04-21T19:08:03Z")
 		self.assertEqual(
 			resource["performer"], [{"reference": "Practitioner/HLC-PRAC-1", "display": "Isaac N"}]
 		)
@@ -131,8 +143,8 @@ class TestConditionAdditions(unittest.TestCase):
 		practitioner = {"reference": "Practitioner/HLC-PRAC-1"}
 		self.assertEqual(resource["recorder"], practitioner)
 		self.assertEqual(resource["asserter"], practitioner)
-		self.assertEqual(resource["recordedDate"], "2026-04-21T22:08:03")
-		self.assertEqual(resource["onsetDateTime"], "2026-04-21T22:08:03")
+		self.assertEqual(resource["recordedDate"], "2026-04-21T19:08:03Z")
+		self.assertEqual(resource["onsetDateTime"], "2026-04-21T19:08:03Z")
 
 	def test_no_asserter_without_a_practitioner(self):
 		row = frappe._dict(name="ROW-1", doctype="Patient Encounter Diagnosis", diagnosis=None)
@@ -172,7 +184,7 @@ class TestServiceRequestAdditions(unittest.TestCase):
 
 		coding = resource["category"][0]["coding"][0]
 		self.assertEqual((coding["system"], coding["code"]), ("http://snomed.info/sct", "108252007"))
-		self.assertEqual(resource["occurrenceDateTime"], "2026-04-22T08:00:00")
+		self.assertEqual(resource["occurrenceDateTime"], "2026-04-22T05:00:00Z")
 
 	def test_non_lab_orders_get_no_category(self):
 		resource = service_request.to_fhir(_service_request(template_dt="Clinical Procedure Template"))

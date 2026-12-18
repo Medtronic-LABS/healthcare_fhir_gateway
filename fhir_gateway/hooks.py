@@ -193,13 +193,22 @@ doc_events = {
 	doctype: {"on_submit": "fhir_gateway.sync.triggers.on_submit"}
 	for doctype in ("Patient Encounter", "Observation", "Vital Signs", "Medication Request", "Service Request")
 }
+# a UPID being set releases the deliveries held back for that patient
+doc_events["Patient"] = {
+	"on_update": "fhir_gateway.sync.held.on_patient_update",
+	"after_rename": "fhir_gateway.sync.held.on_patient_rename",
+}
 
 scheduler_events = {
 	"cron": {
 		# safety net for the near-real-time job enqueued after each submit; also drives retries
-		"*/5 * * * *": ["fhir_gateway.sync.dispatcher.sweep_due_deliveries"],
+		"*/5 * * * *": [
+			"fhir_gateway.sync.dispatcher.sweep_due_deliveries",
+			# a UPID set while a hold was being written leaves rows no hook will revisit
+			"fhir_gateway.sync.held.release_resolvable",
+		],
 	},
-	"daily": ["fhir_gateway.sync.retention.purge_delivered_events"],
+	"daily": ["fhir_gateway.sync.retention.purge_delivered_events", "fhir_gateway.sync.held.warn_stale"],
 }
 
 # Scheduled Tasks

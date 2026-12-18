@@ -7,7 +7,7 @@ import unittest
 import frappe
 
 from fhir_gateway.mappers import condition as condition_mapper
-from fhir_gateway.tests._support import ensure_code_system
+from fhir_gateway.tests._support import ensure_code_system, site_timezone
 
 ENCOUNTER = frappe._dict(
 	doctype="Patient Encounter",
@@ -17,6 +17,17 @@ ENCOUNTER = frappe._dict(
 	encounter_date="2026-01-01",
 	encounter_time="10:00:00",
 )
+
+
+_site_tz = site_timezone()
+
+
+def setUpModule():
+	_site_tz.start()
+
+
+def tearDownModule():
+	_site_tz.stop()
 
 
 class TestConditionMapper(unittest.TestCase):
@@ -65,7 +76,7 @@ class TestConditionMapper(unittest.TestCase):
 		self.assertEqual(resource["subject"], {"reference": "Patient/Ramesh Kumar"})
 		self.assertEqual(resource["encounter"], {"reference": "Encounter/HLC-ENC-TEST-1"})
 		self.assertEqual(resource["recorder"], {"reference": "Practitioner/HLC-PRAC-2026-00001"})
-		self.assertEqual(resource["recordedDate"], "2026-01-01T10:00:00")
+		self.assertEqual(resource["recordedDate"], "2026-01-01T07:00:00Z")
 
 	def test_codes_come_from_diagnosis_codification(self):
 		code_value = self._ensure_icd10_code("A90", "Dengue fever")
