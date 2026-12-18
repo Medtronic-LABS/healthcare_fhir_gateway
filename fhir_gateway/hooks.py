@@ -95,15 +95,19 @@ page_renderer = ["fhir_gateway.renderer.FHIRPageRenderer"]
 
 # Fixtures
 # ------------------
-# "FHIR Integration" role + its read-only Custom DocPerm grants on exactly the three doctypes this
-# gateway exposes (Patient, Patient Encounter, Observation) -- nothing else is reachable through
-# this role even if a client asks for it. Filtered (not bare doctype names): Role and Custom DocPerm
-# both have hundreds of unrelated site-wide records, so a bare name would make `bench
-# export-fixtures` dump every role/permission on the site into this app.
+# The "FHIR Integration" and "FHIR Sync Administrator" roles. Filtered (not a bare doctype name):
+# Role has hundreds of unrelated site-wide records, so a bare name would make `bench export-fixtures`
+# dump every role on the site into this app.
+#
+# The role's read-only grants are NOT a Custom DocPerm fixture: one Custom DocPerm row makes Frappe
+# ignore the doctype's standard permissions, locking every other role out of Patient Encounter etc.
+# They are created by permissions.ensure_integration_permissions, which keeps the standard rows.
 fixtures = [
 	{"dt": "Role", "filters": [["name", "in", ["FHIR Integration", "FHIR Sync Administrator"]]]},
-	{"dt": "Custom DocPerm", "filters": [["role", "=", "FHIR Integration"]]},
 ]
+
+after_install = "fhir_gateway.permissions.ensure_integration_permissions"
+after_migrate = "fhir_gateway.permissions.ensure_integration_permissions"
 
 # Jinja
 # ----------
@@ -118,7 +122,6 @@ fixtures = [
 # ------------
 
 # before_install = "fhir_gateway.install.before_install"
-# after_install = "fhir_gateway.install.after_install"
 
 # Uninstallation
 # ------------
