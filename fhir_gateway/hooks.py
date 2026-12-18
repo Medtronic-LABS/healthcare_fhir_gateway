@@ -191,7 +191,13 @@ after_migrate = "fhir_gateway.permissions.ensure_integration_permissions"
 # destinations (fhir_gateway/sync/). Must stay in step with sync.triggers._BUILDERS.
 doc_events = {
 	doctype: {"on_submit": "fhir_gateway.sync.triggers.on_submit"}
-	for doctype in ("Patient Encounter", "Observation", "Vital Signs", "Medication Request", "Service Request")
+	for doctype in (
+		"Patient Encounter",
+		"Observation",
+		"Vital Signs",
+		"Medication Request",
+		"Service Request",
+	)
 }
 # a UPID being set releases the deliveries held back for that patient
 doc_events["Patient"] = {
@@ -320,4 +326,3 @@ scheduler_events = {
 # ------------
 # List of apps whose translatable strings should be excluded from this app's translations.
 # ignore_translatable_strings_from = []
-

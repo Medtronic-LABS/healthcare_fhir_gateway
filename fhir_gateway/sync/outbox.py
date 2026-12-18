@@ -45,6 +45,7 @@ def enqueue_sync_event(
 	destinations,
 	hold_reason=None,
 	held_for_patient=None,
+	event_key=None,
 ):
 	"""Writes the Event and one Delivery per name in `destinations`; returns the names of the
 	Deliveries to schedule ([] -- and nothing written -- when `destinations` is empty). The caller
@@ -56,12 +57,18 @@ def enqueue_sync_event(
 	if not destinations:
 		return []
 
-	event_id = str(uuid.uuid4())
+	if event_key:
+		if frappe.db.exists(EVENT, {"event_key": event_key}):
+			return []  # this version was already written (a retry); the unique index covers a race
+		event_id = str(uuid.uuid5(uuid.NAMESPACE_URL, f"{frappe.local.site}/{event_key}"))
+	else:
+		event_id = str(uuid.uuid4())
 	frappe.get_doc(
 		{
 			"doctype": EVENT,
 			"event_id": event_id,
 			"correlation_id": correlation_id,
+			"event_key": event_key or None,
 			"resource_type": resource_type,
 			"source_doctype": source_doctype,
 			"source_name": source_name,

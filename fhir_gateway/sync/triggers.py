@@ -24,7 +24,7 @@ from fhir_gateway.mappers import (
 	observation,
 	service_request,
 )
-from fhir_gateway.sync import held, outbox, patient_identity
+from fhir_gateway.sync import held, outbox, patient_identity, policy
 
 _SAVEPOINT = "fhir_gateway_sync"
 _ENCOUNTER = "Patient Encounter"
@@ -35,6 +35,11 @@ class SyncEvent(NamedTuple):
 	payload: dict
 	source_doctype: str
 	source_name: str
+	# An update event is one version of one resource: `version` goes into the payload's `meta.versionId`
+	# by the builder, and `event_key` makes writing that version idempotent. Ordinary events keep both
+	# defaults and behave exactly as before.
+	version: int = 1
+	event_key: str | None = None
 
 
 def _patient_encounter(doc):
@@ -64,10 +69,47 @@ _BUILDERS = {
 }
 
 
-def build_events(doc):
+def hook_builder(doctype):
+	"""(build_events, correlation_key) registered by an app for `doctype` through the
+	`fhir_sync_builders` hook, or (None, None). `build_events(doc, event="submit"|"update")` returns
+	SyncEvents; the optional sibling `correlation_key(doc)` in the same module returns a string that
+	makes the record share a correlation id with others (see `correlation_id_for`)."""
+	paths = (frappe.get_hooks("fhir_sync_builders") or {}).get(doctype) or []
+	if not paths:
+		return None, None
+	path = paths[-1]  # the last registration wins
+	module_path = path.rsplit(".", 1)[0]
+	try:
+		correlation_key = frappe.get_attr(f"{module_path}.correlation_key")
+	except AttributeError:
+		correlation_key = None
+	return frappe.get_attr(path), correlation_key
+
+
+def _events_for(doc, event):
+	builtin = _BUILDERS.get(doc.doctype)
+	if builtin:
+		return builtin(doc) if event == "submit" else []
+	build, _ = hook_builder(doc.doctype)
+	if not build:
+		return []
+	events = build(doc, event=event)
+	if event == "submit":
+		return events
+	# an update event is one version of the resource; the gateway owns the key, so a retry or a
+	# concurrent save of the same version writes it once
+	return [
+		e._replace(
+			event_key=e.event_key or f"{e.source_doctype}/{e.source_name}/{e.resource_type}/v{e.version}"
+		)
+		for e in events
+	]
+
+
+def build_events(doc, event="submit"):
 	"""The doc's events, each naming its patient the way a destination keys patients (see
 	patient_identity). One lookup serves every event: they all belong to this doc's patient."""
-	events = _BUILDERS[doc.doctype](doc)
+	events = _events_for(doc, event)
 	if not events:
 		return events
 	subject = patient_identity.subject_for(doc.patient)
@@ -94,6 +136,9 @@ def correlation_id_for(doc):
 	submits an encounter's Service/Medication Requests from inside the encounter's own on_submit --
 	each fires this hook separately, before the encounter's -- so the id is derived from the
 	encounter's name rather than carried in request state."""
+	_, correlation_key = hook_builder(doc.doctype)
+	if correlation_key and (key := correlation_key(doc)):
+		return str(uuid.uuid5(uuid.NAMESPACE_URL, f"{frappe.local.site}/{key}"))
 	encounter_name = _encounter_of(doc)
 	if not encounter_name:
 		return str(uuid.uuid4())
@@ -101,10 +146,20 @@ def correlation_id_for(doc):
 
 
 def on_submit(doc, method=None):
+	_enqueue(doc, "submit")
+
+
+def on_update_after_submit(doc, method=None):
+	"""A change to an already-submitted record (an app's `allow_on_submit` field) that its builder
+	turns into a new version of the same resource."""
+	_enqueue(doc, "update")
+
+
+def _enqueue(doc, event):
 	try:
 		frappe.db.savepoint(_SAVEPOINT)
 		try:
-			deliveries = _write_outbox(doc)
+			deliveries = _write_outbox(doc, event)
 		except Exception as e:
 			if _transaction_lost(e):
 				raise
@@ -124,8 +179,10 @@ def on_submit(doc, method=None):
 		)
 
 
-def _write_outbox(doc):
-	events = build_events(doc)
+def _write_outbox(doc, event="submit"):
+	if policy.has_skip_hooks() and policy.skip_reason(doc):
+		return []
+	events = build_events(doc, event)
 	if not events:
 		return []
 	correlation_id = correlation_id_for(doc)
@@ -134,13 +191,17 @@ def _write_outbox(doc):
 	# so their events are written but held until a UPID is set (sync/held.py).
 	hold_reason = None if patient_identity.has_upid(doc.patient) else held.REASON_NO_UPID
 	deliveries = []
-	for event in events:
+	for sync_event in events:
 		deliveries += outbox.enqueue_sync_event(
-			*event,
+			sync_event.resource_type,
+			sync_event.payload,
+			sync_event.source_doctype,
+			sync_event.source_name,
 			correlation_id=correlation_id,
-			destinations=destinations.get(event.resource_type),
+			destinations=destinations.get(sync_event.resource_type),
 			hold_reason=hold_reason,
 			held_for_patient=doc.patient if hold_reason else None,
+			event_key=sync_event.event_key,
 		)
 	return deliveries
 

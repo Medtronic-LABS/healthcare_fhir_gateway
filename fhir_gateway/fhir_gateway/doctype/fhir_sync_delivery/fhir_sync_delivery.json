@@ -41,13 +41,13 @@
   },
   {
    "default": "Pending",
-   "description": "Set a Failed or Dead-lettered delivery back to Pending to retry it now, with a fresh retry budget. Held means the patient has no UPID yet: it is released automatically when one is set.",
+   "description": "Set a Failed or Dead-lettered delivery back to Pending to retry it now, with a fresh retry budget. Held means the patient has no UPID yet: it is released automatically when one is set. Cancelled means an app withheld the record (a sharing decision) before it was sent.",
    "fieldname": "status",
    "fieldtype": "Select",
    "in_list_view": 1,
    "in_standard_filter": 1,
    "label": "Status",
-   "options": "Pending\nDelivered\nFailed\nDead-lettered\nHeld",
+   "options": "Pending\nDelivered\nFailed\nDead-lettered\nHeld\nCancelled",
    "reqd": 1,
    "search_index": 1
   },
