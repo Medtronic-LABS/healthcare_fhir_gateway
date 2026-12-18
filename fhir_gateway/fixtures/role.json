@@ -12,5 +12,19 @@
     "role_name": "FHIR Sync Administrator",
     "desk_access": 1,
     "custom": 1
+  },
+  {
+    "doctype": "Role",
+    "name": "FHIR Inbound",
+    "role_name": "FHIR Inbound",
+    "desk_access": 0,
+    "custom": 1
+  },
+  {
+    "doctype": "Role",
+    "name": "FHIR Inbound Processor",
+    "role_name": "FHIR Inbound Processor",
+    "desk_access": 0,
+    "custom": 1
   }
 ]

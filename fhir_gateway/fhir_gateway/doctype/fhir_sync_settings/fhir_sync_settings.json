@@ -4,7 +4,15 @@
  "doctype": "DocType",
  "engine": "InnoDB",
  "field_order": [
-  "retention_days"
+  "retention_days",
+  "section_inbound",
+  "inbound_enabled",
+  "inbound_mode",
+  "payload_retention_days",
+  "inbound_retention_days",
+  "unknown_patient_window_hours",
+  "inbound_max_attempts",
+  "inbound_rate_per_minute"
  ],
  "fields": [
   {
@@ -14,6 +22,65 @@
    "fieldtype": "Int",
    "label": "Retention Days",
    "non_negative": 1
+  },
+  {
+   "fieldname": "section_inbound",
+   "fieldtype": "Section Break",
+   "label": "Inbound (direct from the journey tracker)"
+  },
+  {
+   "fieldname": "inbound_enabled",
+   "fieldtype": "Check",
+   "label": "Inbound Enabled",
+   "default": "0",
+   "description": "Off until the negative authorization tests have passed: POST /fhir/<Type> answers 503 while this is off."
+  },
+  {
+   "fieldname": "inbound_mode",
+   "fieldtype": "Select",
+   "label": "Inbound Mode",
+   "options": "Async\nInline",
+   "default": "Async",
+   "description": "Async: durable receipt, 202, handlers in a background job. Inline: handlers run in the request."
+  },
+  {
+   "fieldname": "payload_retention_days",
+   "fieldtype": "Int",
+   "label": "Payload Retention Days",
+   "default": "7",
+   "non_negative": 1,
+   "description": "A processed event keeps its payload this long. Unresolved events keep it until closed."
+  },
+  {
+   "fieldname": "inbound_retention_days",
+   "fieldtype": "Int",
+   "label": "Inbound Retention Days",
+   "default": "90",
+   "non_negative": 1,
+   "description": "Settled events and their handler runs are deleted after this."
+  },
+  {
+   "fieldname": "unknown_patient_window_hours",
+   "fieldtype": "Int",
+   "label": "Unknown Patient Window (hours)",
+   "default": "72",
+   "non_negative": 1,
+   "description": "An event for a UPID not yet known here may be re-posted and re-checked for this long."
+  },
+  {
+   "fieldname": "inbound_max_attempts",
+   "fieldtype": "Int",
+   "label": "Inbound Max Attempts",
+   "default": "6",
+   "non_negative": 1
+  },
+  {
+   "fieldname": "inbound_rate_per_minute",
+   "fieldtype": "Int",
+   "label": "Inbound Rate Per Minute",
+   "default": "600",
+   "non_negative": 1,
+   "description": "Requests per source per minute before a 429."
   }
  ],
  "issingle": 1,
