@@ -4,6 +4,7 @@ test runner only discovers test_*.py files, so this is never collected or run di
 import json
 import threading
 import uuid
+from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import frappe
@@ -192,3 +193,22 @@ def site_timezone(name="Asia/Riyadh"):
 	from unittest.mock import patch
 
 	return patch("fhir_gateway.mappers._shared.get_system_timezone", return_value=name)
+
+
+@contextmanager
+def local_request(request):
+	"""Sets `frappe.local.request` for the block and puts back whatever was there (or nothing). A test
+	that leaves a POST request behind makes every later test that calls the router see a POST."""
+	had = hasattr(frappe.local, "request")
+	previous = getattr(frappe.local, "request", None)
+	frappe.local.request = request
+	try:
+		yield
+	finally:
+		if had:
+			frappe.local.request = previous
+		else:
+			try:
+				del frappe.local.request
+			except AttributeError:
+				pass
