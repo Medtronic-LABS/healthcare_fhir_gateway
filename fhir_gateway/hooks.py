@@ -234,7 +234,11 @@ scheduler_events = {
 			"fhir_gateway.inbound.process.sweep",
 		],
 	},
-	"daily": ["fhir_gateway.sync.retention.purge_delivered_events", "fhir_gateway.sync.held.warn_stale"],
+	"daily": [
+		"fhir_gateway.sync.retention.purge_delivered_events",
+		"fhir_gateway.sync.held.warn_stale",
+		"fhir_gateway.inbound.process.digest",
+	],
 }
 
 # Scheduled Tasks

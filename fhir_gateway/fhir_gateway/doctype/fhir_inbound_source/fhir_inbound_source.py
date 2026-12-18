@@ -21,6 +21,12 @@ class FHIRInboundSource(Document):
 				self._check_user(user)
 		if self.user and self.user == self.user_next:
 			frappe.throw(_("The next API user must differ from the API user."))
+		for user in filter(None, (self.user, self.user_next)):
+			other = frappe.db.get_value(
+				"FHIR Inbound Source", {"name": ["!=", self.name], "user": user}
+			) or frappe.db.get_value("FHIR Inbound Source", {"name": ["!=", self.name], "user_next": user})
+			if other:
+				frappe.throw(_("User {0} already belongs to source {1}.").format(user, other))
 
 	def _check_user(self, user):
 		extra = set(frappe.get_roles(user)) - _IMPLICIT_ROLES

@@ -30,8 +30,8 @@ def forbidden(diagnostics="Not permitted to access this resource."):
 	return _response(403, "forbidden", diagnostics)
 
 
-def not_found(diagnostics="Resource not found."):
-	return _response(404, "not-found", diagnostics)
+def not_found(diagnostics="Resource not found.", resource_id=None):
+	return _response(404, "not-found", diagnostics, resource_id=resource_id)
 
 
 def not_supported(diagnostics="Unsupported resource type."):

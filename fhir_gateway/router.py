@@ -111,6 +111,8 @@ def _handle_post(rest):
 
 	try:
 		return receive.handle(rest[0])
-	except Exception:
-		frappe.log_error(frappe.get_traceback(), f"fhir_gateway: inbound {rest[0]} failed")
+	except Exception as e:
+		frappe.db.rollback()
+		# the class only: a traceback or message can quote payload values (names, UPIDs)
+		frappe.log_error(title=f"fhir_gateway: inbound {rest[0]} failed", message=type(e).__name__)
 		return outcome.server_error()

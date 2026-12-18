@@ -33,6 +33,7 @@ from fhir_gateway.sync.dispatcher import BACKOFF_SECONDS
 LEASE_MINUTES = 5
 _RESULT_STATUSES = ("OK", "NoOp", "Skipped", "Rejected")
 _SAVEPOINT = "fhir_inbound_handler"
+SWEEP_BATCH = 500
 
 
 def process_event(event_name):
@@ -50,6 +51,9 @@ def _process(event_name):
 		fields=["name", "status", "last_pass_token"],
 		order_by="creation asc, handler asc",
 	)
+	# end the read transaction the query above opened: its REPEATABLE READ snapshot would otherwise be
+	# what the first handler sees after it waits for the event lock
+	frappe.db.commit()
 	for run in runs:
 		if run.status in FINAL_RUN_STATUSES:
 			continue
@@ -110,7 +114,7 @@ def _run_one(event_name, run_name, token):
 				"result_doctype": result.doctype,
 				"result_name": result.name,
 				"message": (result.message or "")[:500],
-				"attempts": frappe.db.get_value(RUN, run_name, "attempts") + 1,
+				"attempts": (frappe.db.get_value(RUN, run_name, "attempts") or 0) + 1,
 				"duration_ms": int((time.monotonic() - started) * 1000),
 				"last_pass_token": token,
 			},
@@ -121,8 +125,12 @@ def _run_one(event_name, run_name, token):
 			frappe.db.rollback()
 			raise
 		frappe.db.rollback()
+		# the class only: a traceback or message can quote payload values (names, UPIDs)
 		frappe.log_error(
-			title="FHIR inbound handler failed", reference_doctype=EVENT, reference_name=event_name
+			title="FHIR inbound handler failed",
+			message=type(e).__name__,
+			reference_doctype=EVENT,
+			reference_name=event_name,
 		)
 		return _record_failure(event_name, run_name, token, e)
 	return "ok"
@@ -141,8 +149,8 @@ def _record_failure(event_name, run_name, token, error):
 			run_name,
 			{
 				"status": "Failed",
-				"message": f"{type(error).__name__}: {error}"[:500],
-				"attempts": frappe.db.get_value(RUN, run_name, "attempts") + 1,
+				"message": type(error).__name__,
+				"attempts": (frappe.db.get_value(RUN, run_name, "attempts") or 0) + 1,
 				"last_pass_token": token,
 			},
 		)
@@ -212,37 +220,31 @@ def _context(event_name):
 
 
 def sweep():
-	"""Every 5 minutes: re-enqueue what is stuck, null payloads of settled events, delete old ones."""
+	"""Every 5 minutes: re-enqueue what is stuck (bounded, and de-duplicated by job id so a busy queue
+	does not collect a second job per event), re-accept events never queued, null payloads of settled
+	events, delete old ones."""
 	with jobs.run_as(PROCESSOR_USER):
-		from fhir_gateway.inbound.receive import enqueue_processing
+		from fhir_gateway.inbound import receive
 
 		now = now_datetime()
-		stuck = set()
-		stuck.update(
-			frappe.get_all(
-				EVENT,
-				filters={"status": "Queued", "modified": ["<", add_to_date(now, minutes=-2)]},
-				pluck="name",
+		stuck = []
+		for filters in (
+			{"status": "Queued", "modified": ["<", add_to_date(now, minutes=-2)]},
+			{"status": "Processing", "claimed_until": ["<", now]},
+			{"status": "Failed", "next_attempt_at": ["<=", now]},
+		):
+			stuck += frappe.get_all(
+				EVENT, filters=filters, pluck="name", order_by="modified asc", limit=SWEEP_BATCH
 			)
-		)
-		stuck.update(
-			frappe.get_all(EVENT, filters={"status": "Processing", "claimed_until": ["<", now]}, pluck="name")
-		)
-		stuck.update(
-			frappe.get_all(
-				EVENT, filters={"status": "Failed", "next_attempt_at": ["<=", now]}, pluck="name", limit=200
-			)
-		)
-		for name in stuck:
-			enqueue_processing(name)
+		for name in stuck[:SWEEP_BATCH]:
+			receive.enqueue_processing(name)
 		for name in frappe.get_all(
 			EVENT,
 			filters={"status": "Received", "modified": ["<", add_to_date(now, minutes=-5)]},
 			pluck="name",
+			limit=SWEEP_BATCH,
 		):
-			frappe.db.set_value(
-				EVENT, name, {"status": "Failed", "error": "Interrupted before it was queued."}
-			)
+			receive.reaccept(name)
 		frappe.db.commit()
 		_null_expired_payloads(now)
 		_delete_old(now)
@@ -280,33 +282,88 @@ def _require_admin():
 		frappe.throw("Not permitted.", frappe.PermissionError)
 
 
+def _lock(event_name):
+	"""The event row, locked. Raises if it does not exist."""
+	row = frappe.db.sql(f"select status from `tab{EVENT}` where name=%s for update", event_name)
+	if not row:
+		frappe.throw(f"{event_name} does not exist.", frappe.DoesNotExistError)
+	return row[0][0]
+
+
 @frappe.whitelist(methods=["POST"])
 def reprocess(event_name):
-	"""Re-resolve the handlers registered now, add any missing runs, reset the unfinished ones to Pending
-	and queue the event again. Refused once its payload is gone."""
+	"""Re-resolve the handlers registered now and, when one needs it, the patient; add any missing runs,
+	reset the unfinished (and rejected) ones to Pending and queue the event again. Refused while a
+	worker has it, and once its payload is gone."""
 	_require_admin()
-	from fhir_gateway.inbound import receive, registry
+	from fhir_gateway.inbound import adapters, receive, registry
 
-	with jobs.run_as(PROCESSOR_USER):
-		event = frappe.get_doc(EVENT, event_name)
-		if not frappe.db.get_value(EVENT, event_name, "payload"):
-			frappe.throw("The payload has been cleared; this event can no longer be replayed.")
-		handlers = registry.handlers_for(event.resource_type)
-		for handler in handlers:
-			if not frappe.db.exists(RUN, _run_key(event_name, handler.path)):
-				receive._insert_run(event_name, handler)
-		for run in frappe.get_all(RUN, filters={"event": event_name}, fields=["name", "status"]):
-			if run.status not in FINAL_RUN_STATUSES or run.status == "Rejected":
-				frappe.db.set_value(RUN, run.name, "status", "Pending")
-		frappe.db.set_value(EVENT, event_name, {"status": "Queued", "attempt_count": 0, "error": ""})
-		frappe.db.after_commit.add(lambda: receive.enqueue_processing(event_name))
-		frappe.db.commit()
+	status = _lock(event_name)
+	if status in ("Processing", "Queued"):
+		frappe.db.rollback()
+		frappe.throw(f"The event is {status}; wait for it to settle, then reprocess.")
+	event = frappe.get_doc(EVENT, event_name)
+	payload = frappe.db.get_value(EVENT, event_name, "payload")
+	if not payload:
+		frappe.db.rollback()
+		frappe.throw("The payload has been cleared; this event can no longer be replayed.")
+	resource = payload if isinstance(payload, dict) else frappe.parse_json(payload)
+	handlers = registry.handlers_for(event.resource_type)
+	patient = event.patient or None
+	if registry.needs_patient(handlers):
+		patient = registry.resolve_patient(adapters.subject_upid(resource))
+		if not patient:
+			frappe.db.rollback()
+			frappe.throw("The patient is still not known here.")
+	for handler in handlers:
+		receive._insert_run(event_name, handler)
+	for run in frappe.get_all(RUN, filters={"event": event_name}, fields=["name", "status"]):
+		if run.status not in FINAL_RUN_STATUSES or run.status == "Rejected":
+			frappe.db.set_value(RUN, run.name, "status", "Pending")
+	frappe.db.set_value(
+		EVENT,
+		event_name,
+		{"status": "Queued", "attempt_count": 0, "error": "", "patient": patient, "reject_reason": ""},
+	)
+	event.add_comment("Info", f"Reprocessed by {frappe.session.user}.")
+	frappe.db.after_commit.add(lambda: receive.enqueue_processing(event_name))
+	frappe.db.commit()
+
+
+@frappe.whitelist(methods=["POST"])
+def skip_handler(event_name, handler, reason):
+	"""Mark one handler's run Skipped (with a reason) so a permanently failing handler stops holding the
+	event back. Refused while a worker has the event."""
+	_require_admin()
+	if not reason or not str(reason).strip():
+		frappe.throw("A reason is required.")
+	status = _lock(event_name)
+	if status == "Processing":
+		frappe.db.rollback()
+		frappe.throw("A worker has this event right now; try again in a moment.")
+	run = frappe.db.get_value(RUN, {"event": event_name, "handler": handler}, "name")
+	if not run:
+		frappe.db.rollback()
+		frappe.throw(f"{handler} has no run on this event.")
+	frappe.db.set_value(
+		RUN, run, {"status": "Skipped", "message": f"Skipped by an administrator: {reason}"[:500]}
+	)
+	frappe.get_doc(EVENT, event_name).add_comment(
+		"Info", f"{handler} skipped by {frappe.session.user}: {reason}"
+	)
+	frappe.db.commit()
 
 
 @frappe.whitelist(methods=["POST"])
 def close(event_name, reason=""):
-	"""Mark an unresolved event as dealt with; its payload is then kept only for the usual retention."""
+	"""Mark an unresolved event as dealt with; its payload is then kept only for the usual retention.
+	Only a Rejected, Unhandled or Dead-lettered event can be closed: a Failed or Queued one is still
+	going to be retried and needs its payload."""
 	_require_admin()
+	status = _lock(event_name)
+	if status not in ("Rejected", "Unhandled", "Dead-lettered"):
+		frappe.db.rollback()
+		frappe.throw(f"A {status} event cannot be closed.")
 	settings = frappe.get_single("FHIR Sync Settings")
 	frappe.db.set_value(
 		EVENT,
@@ -314,13 +371,22 @@ def close(event_name, reason=""):
 		{
 			"closed_by": frappe.session.user,
 			"closed_on": now_datetime(),
-			"replay_until": add_to_date(now_datetime(), days=settings.payload_retention_days or 7),
-			"error": f"Closed: {reason}"[:500],
+			"replay_until": add_to_date(now_datetime(), days=setting(settings, "payload_retention_days", 7)),
 		},
 	)
+	frappe.get_doc(EVENT, event_name).add_comment("Info", f"Closed by {frappe.session.user}: {reason}")
+	frappe.db.commit()
 
 
-def _run_key(event_name, handler_path):
-	import hashlib
-
-	return hashlib.sha256(f"{event_name}:{handler_path}".encode()).hexdigest()
+def digest():
+	"""Daily: one Error Log entry counting the events nobody has resolved, so a rejected or dead-lettered
+	message does not sit unnoticed. Counts only; never the payload."""
+	counts = frappe.db.sql(
+		f"""select status, count(*) from `tab{EVENT}`
+		where status in ('Rejected', 'Unhandled', 'Dead-lettered') and closed_on is null group by status""",
+	)
+	if counts:
+		frappe.log_error(
+			title="FHIR inbound: events waiting for an administrator",
+			message=", ".join(f"{n} {status}" for status, n in counts),
+		)

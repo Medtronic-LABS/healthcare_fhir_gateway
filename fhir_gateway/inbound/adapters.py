@@ -34,8 +34,12 @@ _ADAPTERS = {"fhir_resource": _fhir_resource, "cloudevent": _cloudevent}
 
 def subject_upid(resource):
 	"""The UPID a resource is about: `subject.reference` (`Patient/<upid>`), else `subject.identifier`."""
-	subject = resource.get("subject") or {}
-	reference = subject.get("reference") or ""
-	if reference.startswith("Patient/") and len(reference) > len("Patient/"):
+	subject = resource.get("subject")
+	if not isinstance(subject, dict):
+		return None
+	reference = subject.get("reference")
+	if isinstance(reference, str) and reference.startswith("Patient/") and len(reference) > len("Patient/"):
 		return reference[len("Patient/") :]
-	return (subject.get("identifier") or {}).get("value") or None
+	identifier = subject.get("identifier")
+	value = identifier.get("value") if isinstance(identifier, dict) else None
+	return value if isinstance(value, str) and value else None
