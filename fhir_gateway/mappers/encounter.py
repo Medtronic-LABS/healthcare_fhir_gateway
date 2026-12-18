@@ -7,6 +7,7 @@ from fhir_gateway.mappers._shared import (
 	as_str_datetime,
 	codification_to_coding,
 	combine_date_time,
+	fhir_instant_to_site_time,
 	get_doc,
 	search_docs,
 	strip_fhir_date_prefix,
@@ -78,7 +79,7 @@ def build_filters(args):
 	if args.get("patient"):
 		filters["patient"] = strip_reference_prefix(args["patient"], "Patient")
 	if args.get("_lastUpdated"):
-		filters["modified"] = (">=", strip_fhir_date_prefix(args["_lastUpdated"]))
+		filters["modified"] = (">=", fhir_instant_to_site_time(args["_lastUpdated"]))
 	return filters
 
 

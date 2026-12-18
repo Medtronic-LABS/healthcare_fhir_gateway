@@ -7,6 +7,7 @@
  "field_order": [
   "event_id",
   "correlation_id",
+  "event_key",
   "resource_type",
   "column_break_main",
   "source_doctype",
@@ -28,6 +29,14 @@
    "fieldtype": "Data",
    "label": "Correlation ID",
    "read_only": 1
+  },
+  {
+   "description": "Optional stable key for an event that must be written once: a retry or a concurrent duplicate with the same key is a no-op. Used by update events (document, resource, version). Empty for ordinary events.",
+   "fieldname": "event_key",
+   "fieldtype": "Data",
+   "label": "Event key",
+   "read_only": 1,
+   "unique": 1
   },
   {
    "fieldname": "resource_type",

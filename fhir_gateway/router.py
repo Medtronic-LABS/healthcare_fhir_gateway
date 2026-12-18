@@ -5,10 +5,10 @@ mapper's own `get`/`search`/`build_filters`. All the FHIR-shape knowledge lives 
 in `search.py`/`outcome.py`, not here.
 """
 
+import frappe
 import orjson
 from werkzeug.wrappers import Response
 
-import frappe
 from fhir_gateway import outcome, search
 from fhir_gateway.mappers import (
 	diagnostic_report,
@@ -41,6 +41,15 @@ def route(path):
 	gets Frappe's own default error page for anything under /fhir/."""
 	segments = [s for s in path.split("/") if s]
 	rest = segments[1:]  # drop the leading "fhir"
+
+	request = getattr(frappe.local, "request", None)
+	method = (request.method if request else None) or "GET"
+	if method == "POST":
+		return _handle_post(rest)
+	if method not in ("GET", "HEAD"):
+		return outcome.method_not_allowed(
+			"GET, HEAD, POST" if rest and rest[0] != "metadata" else "GET, HEAD"
+		)
 
 	if not rest:
 		return outcome.not_found("No resource type specified. Try /fhir/metadata.")
@@ -92,3 +101,18 @@ def _handle_search(mapper, resource_type):
 	resources, total = mapper.search(filters, count, offset)
 	base_url = frappe.utils.get_url()
 	return search.response(resource_type, resources, total, base_url, args, count, offset)
+
+
+def _handle_post(rest):
+	"""POST /fhir/<ResourceType>: an event pushed to this site (see inbound/receive.py)."""
+	if len(rest) != 1 or rest[0] == "metadata":
+		return outcome.method_not_allowed("GET, HEAD", "POST is only accepted at /fhir/<ResourceType>.")
+	from fhir_gateway.inbound import receive
+
+	try:
+		return receive.handle(rest[0])
+	except Exception as e:
+		frappe.db.rollback()
+		# the class only: a traceback or message can quote payload values (names, UPIDs)
+		frappe.log_error(title=f"fhir_gateway: inbound {rest[0]} failed", message=type(e).__name__)
+		return outcome.server_error()

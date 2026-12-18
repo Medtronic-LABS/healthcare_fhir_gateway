@@ -41,3 +41,25 @@ def notify_dead_letter(delivery, event, destination, more=0):
 			reference_doctype=delivery.doctype,
 			reference_name=delivery.name,
 		)
+
+
+def notify_inbound_dead_letter(event):
+	"""The inbound twin of `notify_dead_letter`: an event that exhausted its attempts. Names the event,
+	its resource type and source, never the payload."""
+	url = alert_webhook_url()
+	if not url:
+		return
+	text = (
+		f"FHIR inbound dead-lettered ({frappe.local.site}): {event.resource_type} event {event.name} "
+		f"from {event.source}: {event.summary or 'a handler kept failing'}"
+	)
+	try:
+		requests.post(url, json={"text": text}, timeout=_TIMEOUT_SECONDS).raise_for_status()
+	except requests.RequestException as e:
+		status = getattr(e.response, "status_code", None)
+		frappe.log_error(
+			title="FHIR inbound dead-letter alert failed",
+			message=f"{type(e).__name__}" + (f" (HTTP {status})" if status else ""),
+			reference_doctype=event.doctype,
+			reference_name=event.name,
+		)

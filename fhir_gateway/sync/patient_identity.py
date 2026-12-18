@@ -18,6 +18,12 @@ UPID_FIELD = "uid"
 _UPID_TYPE = {"coding": [{"code": "UPID", "display": "UPID"}]}
 
 
+def has_upid(patient_name):
+	"""Whether the patient has a UPID. Without one the emitter has no `subject.reference` to take a
+	UPID from, so the patient's events are held back rather than sent (see sync/held.py)."""
+	return bool((frappe.db.get_value("Patient", patient_name, UPID_FIELD) or "").strip())
+
+
 def subject_for(patient_name):
 	"""The `subject` Reference for a patient, without a display name."""
 	upid = (frappe.db.get_value("Patient", patient_name, UPID_FIELD) or "").strip()

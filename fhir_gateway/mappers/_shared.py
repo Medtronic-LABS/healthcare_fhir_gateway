@@ -1,9 +1,10 @@
 """Helpers shared by the resource mappers."""
 
-from datetime import datetime
+from datetime import UTC, date, datetime
+from zoneinfo import ZoneInfo
 
 import frappe
-from frappe.utils import get_time, getdate
+from frappe.utils import get_datetime, get_system_timezone, get_time, getdate
 
 UCUM_SYSTEM = "http://unitsofmeasure.org"
 PATIENT_IDENTIFIER_SYSTEM = "urn:fhir-gateway:patient"
@@ -22,6 +23,20 @@ def strip_fhir_date_prefix(value):
 		if value.startswith(prefix):
 			return value[len(prefix) :]
 	return value
+
+
+def fhir_instant_to_site_time(value):
+	"""A `_lastUpdated` search value as text comparable with Frappe's naive `modified` column.
+	Resources now carry `meta.lastUpdated` as a UTC instant, so a client that feeds it back as
+	`_lastUpdated=ge2026-01-01T07:00:00Z` must be compared in the site's timezone, not as if the
+	`07:00` were local. A bare date has no time to convert and is left alone."""
+	text = strip_fhir_date_prefix(value)
+	if "T" not in text and " " not in text:
+		return text
+	parsed = get_datetime(text)
+	if parsed.tzinfo is not None:
+		parsed = parsed.astimezone(ZoneInfo(get_system_timezone())).replace(tzinfo=None)
+	return parsed.strftime("%Y-%m-%d %H:%M:%S")
 
 
 def code_value_string(code_value_name):
@@ -101,26 +116,44 @@ def as_float(value):
 		return None
 	try:
 		return float(value)
-	except (TypeError, ValueError):
+	except TypeError, ValueError:
 		return None
+
+
+def to_utc_instant(value):
+	"""A datetime as a FHIR instant: UTC, with a `Z`. Frappe stores date-times naive, in the site's
+	system timezone, so a naive value is read as that zone and converted; an aware one is converted
+	as it is. Without the zone a receiver cannot tell 10:00 in Riyadh from 10:00 in UTC, which
+	matters when it measures a follow-up window from the timestamp."""
+	if value.tzinfo is None:
+		value = value.replace(tzinfo=ZoneInfo(get_system_timezone()))
+	return value.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def as_str_datetime(value):
-	"""Frappe datetime/date fields come back as datetime.datetime/date objects; FHIR wants an
-	ISO-8601 string. `str()` on either already gives the right shape (`YYYY-MM-DD` or
-	`YYYY-MM-DD HH:MM:SS`) -- just needs the space swapped for a `T` to be a valid FHIR instant."""
+	"""Frappe datetime/date fields come back as datetime.datetime/date objects (or strings); FHIR
+	wants an ISO-8601 string. A moment in time becomes a UTC instant (see `to_utc_instant`); a bare
+	date stays a date, since it has no time to convert."""
 	if not value:
 		return None
-	return str(value).replace(" ", "T")
+	if isinstance(value, datetime):
+		return to_utc_instant(value)
+	if isinstance(value, date):
+		return str(value)
+	text = str(value)
+	if " " in text or "T" in text:
+		return to_utc_instant(get_datetime(text))
+	return text
 
 
 def combine_date_time(date_val, time_val):
 	"""Frappe keeps a record's date and time in two fields (e.g. `encounter_date`/`encounter_time`);
 	FHIR wants one dateTime. The time arrives as a timedelta or an unpadded string (`3:46:32` for
 	03:46:32), so it is parsed and re-formatted rather than concatenated -- FHIR needs `HH:MM:SS`.
-	Falls back to the bare date when no time was recorded."""
+	The result is a UTC instant (`...Z`), converted from the site's timezone. Falls back to the
+	bare date when no time was recorded."""
 	if not date_val:
 		return None
 	if time_val:
-		return datetime.combine(getdate(date_val), get_time(time_val)).isoformat()
+		return to_utc_instant(datetime.combine(getdate(date_val), get_time(time_val)))
 	return str(date_val)

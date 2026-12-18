@@ -18,7 +18,7 @@ MAX_COUNT = 200
 def parse_count(args):
 	try:
 		count = int(args.get("_count", DEFAULT_COUNT))
-	except (TypeError, ValueError):
+	except TypeError, ValueError:
 		count = DEFAULT_COUNT
 	return max(1, min(count, MAX_COUNT))
 
@@ -26,7 +26,7 @@ def parse_count(args):
 def parse_offset(args):
 	try:
 		return max(0, int(args.get("_offset", 0)))
-	except (TypeError, ValueError):
+	except TypeError, ValueError:
 		return 0
 
 

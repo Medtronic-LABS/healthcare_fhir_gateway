@@ -2,7 +2,13 @@
 
 from functools import partial
 
-from fhir_gateway.mappers._shared import as_str_datetime, get_doc, search_docs, strip_fhir_date_prefix
+from fhir_gateway.mappers._shared import (
+	as_str_datetime,
+	fhir_instant_to_site_time,
+	get_doc,
+	search_docs,
+	strip_fhir_date_prefix,
+)
 
 DOCTYPE = "Healthcare Practitioner"
 RESOURCE_TYPE = "Practitioner"
@@ -54,7 +60,7 @@ def to_fhir(doc):
 def build_filters(args):
 	filters = {}
 	if args.get("_lastUpdated"):
-		filters["modified"] = (">=", strip_fhir_date_prefix(args["_lastUpdated"]))
+		filters["modified"] = (">=", fhir_instant_to_site_time(args["_lastUpdated"]))
 	return filters
 
 

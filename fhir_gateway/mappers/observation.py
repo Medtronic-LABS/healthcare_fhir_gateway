@@ -14,6 +14,7 @@ from fhir_gateway.mappers._shared import (
 	as_float,
 	as_str_datetime,
 	codification_to_coding,
+	fhir_instant_to_site_time,
 	strip_fhir_date_prefix,
 	strip_reference_prefix,
 )
@@ -120,7 +121,7 @@ def build_filters(args):
 	if args.get("patient"):
 		filters["patient"] = strip_reference_prefix(args["patient"], "Patient")
 	if args.get("_lastUpdated"):
-		filters["modified"] = (">=", strip_fhir_date_prefix(args["_lastUpdated"]))
+		filters["modified"] = (">=", fhir_instant_to_site_time(args["_lastUpdated"]))
 	return filters
 
 

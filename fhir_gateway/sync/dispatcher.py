@@ -30,7 +30,7 @@ import requests
 from frappe.utils import add_to_date, get_datetime, now_datetime
 from frappe.utils.background_jobs import MAX_QUEUED_JOBS, get_queue
 
-from fhir_gateway.sync import DELIVERY, DESTINATION, EVENT, alerts, auth, bundle
+from fhir_gateway.sync import DELIVERY, DESTINATION, EVENT, alerts, auth, bundle, policy
 
 # 1m, 5m, 30m, 2h, 6h, 24h -- one step per retry, matching the default max_retry_attempts = 6.
 BACKOFF_SECONDS = [60, 300, 1800, 7200, 21600, 86400]
@@ -125,6 +125,8 @@ def sweep_due_deliveries():
 
 
 def attempt_delivery(delivery_name):
+	if _cancelled_by_policy(delivery_name):
+		return
 	claim = _claim(delivery_name)
 	if not claim:
 		return
@@ -150,6 +152,26 @@ def attempt_delivery(delivery_name):
 		alerts.notify_dead_letter(
 			frappe.get_doc(DELIVERY, first.delivery.name), first.event, destination, more=len(dead) - 1
 		)
+
+
+def _cancelled_by_policy(delivery_name):
+	"""An app may withhold a record after its delivery was queued (a revoked sharing decision): the
+	hook is asked again just before sending, and the delivery is Cancelled, never sent."""
+	if not policy.has_skip_hooks():
+		return False
+	row = frappe.db.get_value(DELIVERY, delivery_name, ["status", "sync_event"], as_dict=True)
+	if not row or row.status not in _RETRYABLE_STATUSES:
+		return False
+	event = frappe.db.get_value(EVENT, row.sync_event, ["source_doctype", "source_name"], as_dict=True)
+	doc = policy.source_document(event.source_doctype, event.source_name) if event else None
+	reason = policy.skip_reason(doc) if doc else None
+	if not reason:
+		return False
+	frappe.db.set_value(
+		DELIVERY, delivery_name, {"status": "Cancelled", "last_error": f"Cancelled: {reason}"}
+	)
+	frappe.db.commit()
+	return True
 
 
 class _Member(NamedTuple):

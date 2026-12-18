@@ -5,6 +5,7 @@ from functools import partial
 from fhir_gateway.mappers._shared import (
 	PATIENT_IDENTIFIER_SYSTEM,
 	as_str_datetime,
+	fhir_instant_to_site_time,
 	get_doc,
 	search_docs,
 	strip_fhir_date_prefix,
@@ -72,7 +73,7 @@ def build_filters(args):
 	if args.get("identifier"):
 		filters["name"] = args["identifier"]
 	if args.get("_lastUpdated"):
-		filters["modified"] = (">=", strip_fhir_date_prefix(args["_lastUpdated"]))
+		filters["modified"] = (">=", fhir_instant_to_site_time(args["_lastUpdated"]))
 	return filters
 
 

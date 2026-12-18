@@ -13,6 +13,7 @@
   "next_attempt_at",
   "delivered_at",
   "bundle_id",
+  "held_for_patient",
   "last_error",
   "last_http_status",
   "last_response_excerpt"
@@ -40,13 +41,13 @@
   },
   {
    "default": "Pending",
-   "description": "Set a Failed or Dead-lettered delivery back to Pending to retry it now, with a fresh retry budget.",
+   "description": "Set a Failed or Dead-lettered delivery back to Pending to retry it now, with a fresh retry budget. Held means the patient has no UPID yet: it is released automatically when one is set. Cancelled means an app withheld the record (a sharing decision) before it was sent.",
    "fieldname": "status",
    "fieldtype": "Select",
    "in_list_view": 1,
    "in_standard_filter": 1,
    "label": "Status",
-   "options": "Pending\nDelivered\nFailed\nDead-lettered",
+   "options": "Pending\nDelivered\nFailed\nDead-lettered\nHeld\nCancelled",
    "reqd": 1,
    "search_index": 1
   },
@@ -72,6 +73,14 @@
    "fieldtype": "Datetime",
    "label": "Delivered At",
    "read_only": 1
+  },
+  {
+   "description": "The Frappe Patient this delivery waits for while it is Held. Lets a UPID being set find its rows without scanning all of them.",
+   "fieldname": "held_for_patient",
+   "fieldtype": "Data",
+   "label": "Held for patient",
+   "read_only": 1,
+   "search_index": 1
   },
   {
    "fieldname": "last_error",

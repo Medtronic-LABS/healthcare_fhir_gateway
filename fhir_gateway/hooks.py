@@ -103,11 +103,30 @@ page_renderer = ["fhir_gateway.renderer.FHIRPageRenderer"]
 # ignore the doctype's standard permissions, locking every other role out of Patient Encounter etc.
 # They are created by permissions.ensure_integration_permissions, which keeps the standard rows.
 fixtures = [
-	{"dt": "Role", "filters": [["name", "in", ["FHIR Integration", "FHIR Sync Administrator"]]]},
+	{
+		"dt": "Role",
+		"filters": [
+			[
+				"name",
+				"in",
+				["FHIR Integration", "FHIR Sync Administrator", "FHIR Inbound", "FHIR Inbound Processor"],
+			]
+		],
+	},
 ]
 
-after_install = "fhir_gateway.permissions.ensure_integration_permissions"
-after_migrate = "fhir_gateway.permissions.ensure_integration_permissions"
+after_install = [
+	"fhir_gateway.permissions.ensure_integration_permissions",
+	"fhir_gateway.inbound.setup.ensure_inbound_setup",
+]
+after_migrate = [
+	"fhir_gateway.permissions.ensure_integration_permissions",
+	"fhir_gateway.inbound.setup.ensure_inbound_setup",
+]
+
+# Runs right after an API key is read and before Frappe dispatches a body's `cmd` (before_request runs
+# too early: the API user is not known yet). See inbound/guard.py.
+auth_hooks = ["fhir_gateway.inbound.guard.validate_inbound_request"]
 
 # Jinja
 # ----------
@@ -191,15 +210,35 @@ after_migrate = "fhir_gateway.permissions.ensure_integration_permissions"
 # destinations (fhir_gateway/sync/). Must stay in step with sync.triggers._BUILDERS.
 doc_events = {
 	doctype: {"on_submit": "fhir_gateway.sync.triggers.on_submit"}
-	for doctype in ("Patient Encounter", "Observation", "Vital Signs", "Medication Request", "Service Request")
+	for doctype in (
+		"Patient Encounter",
+		"Observation",
+		"Vital Signs",
+		"Medication Request",
+		"Service Request",
+	)
+}
+# a UPID being set releases the deliveries held back for that patient
+doc_events["Patient"] = {
+	"on_update": "fhir_gateway.sync.held.on_patient_update",
+	"after_rename": "fhir_gateway.sync.held.on_patient_rename",
 }
 
 scheduler_events = {
 	"cron": {
 		# safety net for the near-real-time job enqueued after each submit; also drives retries
-		"*/5 * * * *": ["fhir_gateway.sync.dispatcher.sweep_due_deliveries"],
+		"*/5 * * * *": [
+			"fhir_gateway.sync.dispatcher.sweep_due_deliveries",
+			# a UPID set while a hold was being written leaves rows no hook will revisit
+			"fhir_gateway.sync.held.release_resolvable",
+			"fhir_gateway.inbound.process.sweep",
+		],
 	},
-	"daily": ["fhir_gateway.sync.retention.purge_delivered_events"],
+	"daily": [
+		"fhir_gateway.sync.retention.purge_delivered_events",
+		"fhir_gateway.sync.held.warn_stale",
+		"fhir_gateway.inbound.process.digest",
+	],
 }
 
 # Scheduled Tasks
@@ -311,4 +350,3 @@ scheduler_events = {
 # ------------
 # List of apps whose translatable strings should be excluded from this app's translations.
 # ignore_translatable_strings_from = []
-

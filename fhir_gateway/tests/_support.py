@@ -3,6 +3,7 @@ test runner only discovers test_*.py files, so this is never collected or run di
 
 import json
 import threading
+import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import frappe
@@ -22,7 +23,15 @@ def make_patient(**fields):
 	# invite_user=0: healthcare's own Patient controller auto-creates a linked User when `email` is
 	# set unless this is explicitly off -- a side effect most callers have no interest in and that
 	# would otherwise leak a User record their tearDown doesn't know to clean up.
-	values = {"doctype": "Patient", "sex": "Male", "first_name": "Test", "invite_user": 0}
+	# A UPID by default: outbound sync holds back the events of a patient who has none, so a test that
+	# wants the unattributed case passes uid="" explicitly.
+	values = {
+		"doctype": "Patient",
+		"sex": "Male",
+		"first_name": "Test",
+		"invite_user": 0,
+		"uid": f"TEST-{uuid.uuid4()}",
+	}
 	values.update(fields)
 	ensure_gender(values.get("sex"))
 	doc = frappe.get_doc(values)
@@ -175,3 +184,11 @@ def closed_port_url():
 	with LoopbackServer() as server:
 		url = server.url
 	return url
+
+
+def site_timezone(name="Asia/Riyadh"):
+	"""A started-by-the-caller patcher that pins the site's system timezone, so date-time mapping
+	tests give the same answer on any machine. Riyadh is UTC+3 all year (no daylight saving)."""
+	from unittest.mock import patch
+
+	return patch("fhir_gateway.mappers._shared.get_system_timezone", return_value=name)

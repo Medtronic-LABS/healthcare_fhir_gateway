@@ -38,7 +38,9 @@ def _purgeable_batch(cutoff):
 	event = frappe.qb.DocType(EVENT)
 	delivery = frappe.qb.DocType(DELIVERY)
 	not_delivered = (
-		frappe.qb.from_(delivery).select(delivery.sync_event).where(delivery.status != "Delivered")
+		frappe.qb.from_(delivery)
+		.select(delivery.sync_event)
+		.where(delivery.status.notin(["Delivered", "Cancelled"]))
 	)
 	return (
 		frappe.qb.from_(event)
