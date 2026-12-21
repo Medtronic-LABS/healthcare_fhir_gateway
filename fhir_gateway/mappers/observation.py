@@ -11,6 +11,7 @@ import frappe
 
 from fhir_gateway.mappers import vital_signs
 from fhir_gateway.mappers._shared import (
+	UCUM_SYSTEM,
 	as_float,
 	as_str_datetime,
 	codification_to_coding,
@@ -92,6 +93,8 @@ def _from_observation_doc(doc):
 	if effective:
 		resource["effectiveDateTime"] = effective
 	_set_value(resource, doc)
+	if doc.get("reference_doctype") == "Patient Encounter" and doc.get("reference_docname"):
+		resource["encounter"] = {"reference": f"Encounter/{doc.reference_docname}"}
 	if doc.healthcare_practitioner:
 		resource["performer"] = [{"reference": f"Practitioner/{doc.healthcare_practitioner}"}]
 	if doc.modified:
@@ -104,7 +107,10 @@ def _set_value(resource, doc):
 	if data_type == "Quantity" or data_type == "Numeric":
 		value = as_float(doc.result_float)
 		if value is not None:
-			resource["valueQuantity"] = {"value": value, "unit": doc.permitted_unit or ""}
+			quantity = {"value": value, "unit": doc.permitted_unit or ""}
+			if doc.permitted_unit:  # a unit the receiver can compute with, not only display
+				quantity.update({"system": UCUM_SYSTEM, "code": doc.permitted_unit})
+			resource["valueQuantity"] = quantity
 			return
 	if data_type == "Boolean":
 		if doc.result_boolean:
