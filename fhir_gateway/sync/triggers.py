@@ -113,7 +113,11 @@ def build_events(doc, event="submit"):
 	if not events:
 		return events
 	subject = patient_identity.subject_for(doc.patient)
-	return [e._replace(payload=patient_identity.apply(e.payload, subject)) for e in events]
+	# a Patient resource is the subject: it names itself and has no `subject` to set
+	return [
+		e if e.resource_type == "Patient" else e._replace(payload=patient_identity.apply(e.payload, subject))
+		for e in events
+	]
 
 
 def _encounter_of(doc):

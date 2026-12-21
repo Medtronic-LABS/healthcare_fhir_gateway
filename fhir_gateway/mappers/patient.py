@@ -2,6 +2,8 @@
 
 from functools import partial
 
+import frappe
+
 from fhir_gateway.mappers._shared import (
 	PATIENT_IDENTIFIER_SYSTEM,
 	as_str_datetime,
@@ -19,6 +21,9 @@ SEARCH_PARAMS = {
 	"identifier": "token",
 	"_lastUpdated": "date",
 }
+
+UPID_FIELD = "uid"
+_UPID_TYPE = {"coding": [{"code": "UPID", "display": "UPID"}]}
 
 _GENDER_MAP = {
 	"Male": "male",
@@ -41,7 +46,7 @@ def to_fhir(doc):
 		"resourceType": RESOURCE_TYPE,
 		"id": doc.name,
 		"active": doc.status == "Active",
-		"identifier": [{"system": PATIENT_IDENTIFIER_SYSTEM, "value": doc.name}],
+		"identifier": _identifiers(doc),
 		"name": [
 			{
 				"text": name_text,
@@ -65,17 +70,47 @@ def to_fhir(doc):
 	return resource
 
 
+def _identifiers(doc):
+	identifiers = [{"system": PATIENT_IDENTIFIER_SYSTEM, "value": doc.name}]
+	upid = (doc.get(UPID_FIELD) or "").strip()
+	if upid:
+		identifiers.append({"type": _UPID_TYPE, "value": upid})
+	return identifiers
+
+
+def to_fhir_egress(doc):
+	"""The Patient as a destination keys patients: `id` is the UPID, so `Patient/{UPID}` in the same
+	Bundle's `subject` references resolve. None when the patient has no UPID (the event is held)."""
+	upid = (doc.get(UPID_FIELD) or "").strip()
+	if not upid:
+		return None
+	return {**to_fhir(doc), "id": upid}
+
+
+def _name_for(identifier):
+	"""A Patient name for an identifier: the Frappe name or the UPID, as a bare value or `system|value`."""
+	value = identifier.rsplit("|", 1)[-1].strip()
+	if not value:
+		return None
+	return value if frappe.db.exists(DOCTYPE, value) else frappe.db.get_value(DOCTYPE, {UPID_FIELD: value}, "name")
+
+
+def get(resource_id):
+	"""`Patient/{id}` where id is the Frappe name or the UPID."""
+	name = _name_for(resource_id)
+	return get_doc(DOCTYPE, name) if name else None
+
+
 def build_filters(args):
 	"""Translate the subset of query params this resource supports into Frappe `get_list` filters.
 	Unknown params are ignored rather than erroring -- matches typical lenient FHIR server search
 	behaviour for an unsupported param, rather than failing the whole request."""
 	filters = {}
 	if args.get("identifier"):
-		filters["name"] = args["identifier"]
+		filters["name"] = _name_for(args["identifier"]) or ""
 	if args.get("_lastUpdated"):
 		filters["modified"] = (">=", fhir_instant_to_site_time(args["_lastUpdated"]))
 	return filters
 
 
-get = partial(get_doc, DOCTYPE)
 search = partial(search_docs, DOCTYPE, to_fhir)

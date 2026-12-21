@@ -10,6 +10,7 @@ import orjson
 from werkzeug.wrappers import Response
 
 from fhir_gateway import outcome, search
+from fhir_gateway.sync import policy
 from fhir_gateway.mappers import (
 	diagnostic_report,
 	encounter,
@@ -87,6 +88,8 @@ def route(path):
 
 def _handle_read(mapper, resource_type, resource_id):
 	doc = mapper.get(resource_id)
+	if doc and policy.is_excluded(doc):
+		doc = None
 	if not doc:
 		return outcome.not_found(f"{resource_type}/{resource_id} not found.")
 	resource = mapper.to_fhir(doc)
@@ -95,10 +98,10 @@ def _handle_read(mapper, resource_type, resource_id):
 
 def _handle_search(mapper, resource_type):
 	args = frappe.local.request.args
-	filters = mapper.build_filters(args)
+	filters = policy.scope_filters(mapper.DOCTYPE, mapper.build_filters(args))
 	count = search.parse_count(args)
 	offset = search.parse_offset(args)
-	resources, total = mapper.search(filters, count, offset)
+	resources, total = mapper.search(filters, count, offset) if filters is not None else ([], 0)
 	base_url = frappe.utils.get_url()
 	return search.response(resource_type, resources, total, base_url, args, count, offset)
 
