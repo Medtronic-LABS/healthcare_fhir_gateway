@@ -86,6 +86,16 @@ class TestPatientLookup(unittest.TestCase):
 		self.assertEqual(resource["id"], self.upid)
 		self.assertNotIn("subject", resource)
 
+	def test_egress_resource_carries_only_the_upid_identifier(self):
+		resource = patient_mapper.to_fhir_egress(self.patient)
+		self.assertEqual([i["value"] for i in resource["identifier"]], [self.upid])
+
+	def test_a_value_that_is_one_patients_name_and_anothers_upid_resolves_to_neither(self):
+		other = make_patient(first_name="Other", uid=self.patient.name)
+		self._docs.append(("Patient", other.name))
+		self.assertIsNone(patient_mapper.get(self.patient.name))
+		self.assertEqual(patient_mapper.get(self.upid).name, self.patient.name)
+
 	def test_egress_resource_needs_a_upid(self):
 		self.patient.uid = ""
 		self.assertIsNone(patient_mapper.to_fhir_egress(self.patient))
@@ -114,6 +124,14 @@ class TestPatientLookup(unittest.TestCase):
 			self.assertEqual(policy.scope_filters("Observation", {}), {"patient": ("not in", ["a", "b"])})
 			# a doctype with no patient link is left alone
 			self.assertEqual(policy.scope_filters("Healthcare Practitioner", {}), {})
+
+	def test_other_operators_keep_the_callers_filter_and_add_the_exclusion(self):
+		DECLINED.update({"a", "b"})
+		with _hooks():
+			rows = policy.scope_filters("Observation", {"patient": ("not in", ["x"]), "status": "Final"})
+		self.assertIn(["patient", "not in", ["x"]], rows)
+		self.assertIn(["status", "=", "Final"], rows)
+		self.assertIn(["patient", "not in", ["a", "b"]], rows)
 
 	def test_no_hook_means_no_scope(self):
 		self.assertEqual(policy.scope_filters("Patient", {"name": "x"}), {"name": "x"})

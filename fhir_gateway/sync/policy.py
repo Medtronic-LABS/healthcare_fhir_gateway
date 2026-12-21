@@ -37,10 +37,14 @@ def scope_filters(doctype, filters):
 	current = filters.get(key)
 	if current is None:
 		return {**filters, key: ("not in", sorted(excluded))}
+	if isinstance(current, str):
+		return None if current in excluded else filters
 	if isinstance(current, (list, tuple)) and current and current[0] == "in":
 		remaining = [n for n in current[1] if n not in excluded]
 		return {**filters, key: ("in", remaining)} if remaining else None
-	return None if current in excluded else filters
+	# any other operator (not in, !=, like ...): keep the caller's filter and add ours next to it
+	rows = [[k, *v] if isinstance(v, (list, tuple)) else [k, "=", v] for k, v in filters.items()]
+	return [*rows, [key, "not in", sorted(excluded)]]
 
 
 def is_excluded(doc):

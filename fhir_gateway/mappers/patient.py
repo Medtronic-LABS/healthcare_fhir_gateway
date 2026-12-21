@@ -84,7 +84,8 @@ def to_fhir_egress(doc):
 	upid = (doc.get(UPID_FIELD) or "").strip()
 	if not upid:
 		return None
-	return {**to_fhir(doc), "id": upid}
+	# the UPID is the only identifier that leaves: the Frappe name is internal (and is the patient's name)
+	return {**to_fhir(doc), "id": upid, "identifier": [_identifiers(doc)[-1]]}
 
 
 def _name_for(identifier):
@@ -92,7 +93,11 @@ def _name_for(identifier):
 	value = identifier.rsplit("|", 1)[-1].strip()
 	if not value:
 		return None
-	return value if frappe.db.exists(DOCTYPE, value) else frappe.db.get_value(DOCTYPE, {UPID_FIELD: value}, "name")
+	by_name = value if frappe.db.exists(DOCTYPE, value) else None
+	by_upid = frappe.db.get_value(DOCTYPE, {UPID_FIELD: value}, "name")
+	if by_name and by_upid and by_name != by_upid:
+		return None  # the value names one patient and is another's UPID: answer neither
+	return by_name or by_upid
 
 
 def get(resource_id):
