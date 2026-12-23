@@ -33,13 +33,43 @@ _ADAPTERS = {"fhir_resource": _fhir_resource, "cloudevent": _cloudevent}
 
 
 def subject_upid(resource):
-	"""The UPID a resource is about: `subject.reference` (`Patient/<upid>`), else `subject.identifier`."""
-	subject = resource.get("subject")
+	"""The UPID a resource is about: its subject reference (`Patient/<upid>`), else the subject's
+	identifier. The subject is `subject`, except on a resource that has none and names its patient as
+	a participant (see `_SUBJECT_OF`)."""
+	subject = _SUBJECT_OF.get(resource.get("resourceType"), _plain_subject)(resource)
 	if not isinstance(subject, dict):
 		return None
 	reference = subject.get("reference")
-	if isinstance(reference, str) and reference.startswith("Patient/") and len(reference) > len("Patient/"):
-		return reference[len("Patient/") :]
+	if _is_patient_reference(reference) and len(reference) > len(_PATIENT_PREFIX):
+		return reference[len(_PATIENT_PREFIX) :]
 	identifier = subject.get("identifier")
 	value = identifier.get("value") if isinstance(identifier, dict) else None
 	return value if isinstance(value, str) and value else None
+
+
+_PATIENT_PREFIX = "Patient/"
+
+
+def _is_patient_reference(reference):
+	return isinstance(reference, str) and reference.startswith(_PATIENT_PREFIX)
+
+
+def _plain_subject(resource):
+	return resource.get("subject")
+
+
+def _patient_participant(resource):
+	"""An Appointment has no `subject`: its patient is the participant whose actor is a Patient."""
+	participants = resource.get("participant")
+	for participant in participants if isinstance(participants, list) else []:
+		actor = participant.get("actor") if isinstance(participant, dict) else None
+		if not isinstance(actor, dict):
+			continue
+		if _is_patient_reference(actor.get("reference")):
+			return actor
+		if actor.get("type") == "Patient":
+			return actor
+	return None
+
+
+_SUBJECT_OF = {"Appointment": _patient_participant}

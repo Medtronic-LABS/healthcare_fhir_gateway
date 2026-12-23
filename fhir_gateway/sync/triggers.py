@@ -28,6 +28,7 @@ from fhir_gateway.sync import held, outbox, patient_identity, policy
 
 _SAVEPOINT = "fhir_gateway_sync"
 _ENCOUNTER = "Patient Encounter"
+_ENQUEUED_ON_INSERT = "fhir_gateway_enqueued_on_insert"
 
 
 class SyncEvent(NamedTuple):
@@ -157,6 +158,19 @@ def on_update_after_submit(doc, method=None):
 	"""A change to an already-submitted record (an app's `allow_on_submit` field) that its builder
 	turns into a new version of the same resource."""
 	_enqueue(doc, "update")
+
+
+def on_change(doc, method=None):
+	"""For a doctype that is not submittable, so `on_submit` never fires: wire it to `after_insert` and
+	`on_update`. The save that created the record is its "submit" event; every later save is an
+	"update". An insert runs `after_insert` and then `on_update`, so that save is enqueued once."""
+	if method == "after_insert" or doc.flags.in_insert:
+		if doc.flags.get(_ENQUEUED_ON_INSERT):
+			return
+		doc.flags[_ENQUEUED_ON_INSERT] = True
+		_enqueue(doc, "submit")
+	else:
+		_enqueue(doc, "update")
 
 
 def _enqueue(doc, event):

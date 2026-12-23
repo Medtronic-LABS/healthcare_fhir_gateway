@@ -539,3 +539,25 @@ class TestGuardAndSource(InboundCase):
 	def test_the_processor_user_and_roles_exist(self):
 		self.assertTrue(frappe.db.exists("User", PROCESSOR_USER))
 		self.assertIn("FHIR Inbound Processor", frappe.get_roles(PROCESSOR_USER))
+
+
+class TestSubjectUpid(unittest.TestCase):
+	def test_a_resource_with_a_subject_reference_or_identifier(self):
+		from fhir_gateway.inbound import adapters
+
+		self.assertEqual(adapters.subject_upid({"subject": {"reference": "Patient/U1"}}), "U1")
+		self.assertEqual(adapters.subject_upid({"subject": {"identifier": {"value": "U2"}}}), "U2")
+		self.assertIsNone(adapters.subject_upid({"resourceType": "Observation"}))
+
+	def test_an_appointment_takes_the_upid_from_its_patient_participant(self):
+		from fhir_gateway.inbound import adapters
+
+		location = {"actor": {"reference": "Location/Clinic A"}}
+		by_reference = {"actor": {"reference": "Patient/U3"}}
+		by_identifier = {"actor": {"type": "Patient", "identifier": {"value": "U4"}}}
+		for participant, upid in ((by_reference, "U3"), (by_identifier, "U4")):
+			resource = {"resourceType": "Appointment", "participant": [location, participant]}
+			self.assertEqual(adapters.subject_upid(resource), upid)
+		self.assertIsNone(adapters.subject_upid({"resourceType": "Appointment", "participant": [location]}))
+		with_subject = {"resourceType": "Appointment", "subject": {"reference": "Patient/X"}}
+		self.assertIsNone(adapters.subject_upid(with_subject))
