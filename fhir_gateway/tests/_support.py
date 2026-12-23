@@ -223,13 +223,36 @@ def declined():
 	return set(DECLINED)
 
 
-def declined_hook():
-	"""Registers `declined` as the site's `fhir_read_excluded_patients` hook for the block it is used in."""
+def _registered(hook_name, *paths):
+	"""Patches `frappe.get_hooks` so the site has `paths` registered for `hook_name`."""
 	real = frappe.get_hooks
 
 	def get_hooks(name=None, *args, **kwargs):
-		if name == "fhir_read_excluded_patients":
-			return ["fhir_gateway.tests._support.declined"]
+		if name == hook_name:
+			return list(paths)
 		return real(name, *args, **kwargs)
 
 	return patch("frappe.get_hooks", side_effect=get_hooks)
+
+
+def declined_hook():
+	"""Registers `declined` as the site's `fhir_read_excluded_patients` hook for the block it is used in."""
+	return _registered("fhir_read_excluded_patients", "fhir_gateway.tests._support.declined")
+
+
+# The Patient filters the allow-scope hook reports, for tests that register `patient_scope_hook()`.
+# None: this app puts no restriction on reads.
+PATIENT_SCOPE = {"filters": None}
+
+
+def patient_scope():
+	return PATIENT_SCOPE["filters"]
+
+
+def failing_patient_scope():
+	raise RuntimeError("scope unavailable")
+
+
+def patient_scope_hook(*paths):
+	"""Registers `patient_scope` (or `paths`) as the site's `fhir_read_patient_scope` hook."""
+	return _registered("fhir_read_patient_scope", *(paths or ("fhir_gateway.tests._support.patient_scope",)))
