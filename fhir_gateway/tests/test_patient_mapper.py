@@ -39,7 +39,7 @@ class TestPatientMapper(unittest.TestCase):
 		resource = patient_mapper.to_fhir(doc)
 
 		self.assertEqual(resource["resourceType"], "Patient")
-		self.assertEqual(resource["id"], doc.name)
+		self.assertEqual(resource["id"], doc.uid)
 		self.assertTrue(resource["active"])
 		self.assertEqual(resource["gender"], "male")
 		self.assertEqual(resource["birthDate"], "1970-01-01")

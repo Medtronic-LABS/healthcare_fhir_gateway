@@ -1,8 +1,8 @@
-"""`healthcare` `Patient` -> FHIR `Patient`. Read-only (egress) for this MVP."""
+"""`healthcare` `Patient` -> FHIR `Patient`. Read-only (egress) for this MVP.
+
+`id` is the UPID (see sync/patient_identity.py), falling back to the Frappe name for a patient with none."""
 
 from functools import partial
-
-import frappe
 
 from fhir_gateway.mappers._shared import (
 	PATIENT_IDENTIFIER_SYSTEM,
@@ -12,6 +12,7 @@ from fhir_gateway.mappers._shared import (
 	search_docs,
 	strip_fhir_date_prefix,
 )
+from fhir_gateway.sync import patient_identity
 
 DOCTYPE = "Patient"
 RESOURCE_TYPE = "Patient"
@@ -22,8 +23,7 @@ SEARCH_PARAMS = {
 	"_lastUpdated": "date",
 }
 
-UPID_FIELD = "uid"
-_UPID_TYPE = {"coding": [{"code": "UPID", "display": "UPID"}]}
+UPID_FIELD = patient_identity.UPID_FIELD
 
 _GENDER_MAP = {
 	"Male": "male",
@@ -44,7 +44,7 @@ def to_fhir(doc):
 	name_text = doc.patient_name or " ".join(filter(None, [doc.first_name, doc.middle_name, doc.last_name]))
 	resource = {
 		"resourceType": RESOURCE_TYPE,
-		"id": doc.name,
+		"id": (doc.get(UPID_FIELD) or "").strip() or doc.name,
 		"active": doc.status == "Active",
 		"identifier": _identifiers(doc),
 		"name": [
@@ -71,11 +71,12 @@ def to_fhir(doc):
 
 
 def _identifiers(doc):
-	identifiers = [{"system": PATIENT_IDENTIFIER_SYSTEM, "value": doc.name}]
+	"""The UPID is the identifier that leaves; the Frappe name is internal (and is the patient's name),
+	so it is only an identifier for a patient with no UPID yet."""
 	upid = (doc.get(UPID_FIELD) or "").strip()
 	if upid:
-		identifiers.append({"type": _UPID_TYPE, "value": upid})
-	return identifiers
+		return [{"type": patient_identity.UPID_TYPE, "value": upid}]
+	return [{"system": PATIENT_IDENTIFIER_SYSTEM, "value": doc.name}]
 
 
 def to_fhir_egress(doc):
@@ -84,35 +85,25 @@ def to_fhir_egress(doc):
 	upid = (doc.get(UPID_FIELD) or "").strip()
 	if not upid:
 		return None
-	# the UPID is the only identifier that leaves: the Frappe name is internal (and is the patient's name)
-	return {**to_fhir(doc), "id": upid, "identifier": [_identifiers(doc)[-1]]}
-
-
-def _name_for(identifier):
-	"""A Patient name for an identifier: the Frappe name or the UPID, as a bare value or `system|value`."""
-	value = identifier.rsplit("|", 1)[-1].strip()
-	if not value:
-		return None
-	by_name = value if frappe.db.exists(DOCTYPE, value) else None
-	by_upid = frappe.db.get_value(DOCTYPE, {UPID_FIELD: value}, "name")
-	if by_name and by_upid and by_name != by_upid:
-		return None  # the value names one patient and is another's UPID: answer neither
-	return by_name or by_upid
+	return to_fhir(doc)
 
 
 def get(resource_id):
 	"""`Patient/{id}` where id is the Frappe name or the UPID."""
-	name = _name_for(resource_id)
+	name = patient_identity.resolve_name(resource_id)
 	return get_doc(DOCTYPE, name) if name else None
 
 
 def build_filters(args):
 	"""Translate the subset of query params this resource supports into Frappe `get_list` filters.
-	Unknown params are ignored rather than erroring -- matches typical lenient FHIR server search
+	None means the search matches nothing. Unknown params are ignored rather than erroring -- matches typical lenient FHIR server search
 	behaviour for an unsupported param, rather than failing the whole request."""
 	filters = {}
 	if args.get("identifier"):
-		filters["name"] = _name_for(args["identifier"]) or ""
+		name = patient_identity.resolve_name(args["identifier"])
+		if not name:
+			return None  # matches nothing
+		filters["name"] = name
 	if args.get("_lastUpdated"):
 		filters["modified"] = (">=", fhir_instant_to_site_time(args["_lastUpdated"]))
 	return filters

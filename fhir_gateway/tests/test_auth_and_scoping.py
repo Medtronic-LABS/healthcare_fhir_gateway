@@ -94,4 +94,4 @@ class TestAuthAndScoping(unittest.TestCase):
 		self.assertEqual(resp.mimetype, "application/fhir+json")
 		body = json.loads(resp.get_data())
 		self.assertEqual(body["resourceType"], "Patient")
-		self.assertEqual(body["id"], patient.name)
+		self.assertEqual(body["id"], patient.uid)

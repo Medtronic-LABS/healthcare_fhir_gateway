@@ -41,7 +41,9 @@ class TestDiagnosticReportMapper(unittest.TestCase):
 		self.assertEqual(resource["id"], doc.name)
 		self.assertEqual(resource["status"], "final")
 		self.assertEqual(resource["code"]["text"], doc.name)
-		self.assertEqual(resource["subject"], {"reference": f"Patient/{doc.patient}"})
+		upid = frappe.db.get_value("Patient", doc.patient, "uid")
+		self.assertEqual(resource["subject"]["reference"], f"Patient/{upid}")
+		self.assertEqual(resource["subject"]["identifier"]["value"], upid)
 
 	def test_every_real_status_option_is_mapped(self):
 		meta = frappe.get_meta("Diagnostic Report")

@@ -73,7 +73,10 @@ def route(path):
 	# A resource type's data can come from more than one source doctype (Observation also reads
 	# Vital Signs -- see mappers/observation.py); a caller must be permitted on every one of them,
 	# not just the mapper's primary DOCTYPE.
-	required_doctypes = getattr(mapper, "ALL_DOCTYPES", [mapper.DOCTYPE])
+	required_doctypes = list(getattr(mapper, "ALL_DOCTYPES", [mapper.DOCTYPE]))
+	if "patient" in mapper.SEARCH_PARAMS:
+		# the resources name their patient by UPID, which is Patient data
+		required_doctypes.append(patient.DOCTYPE)
 	if not all(frappe.has_permission(dt, "read") for dt in required_doctypes):
 		return outcome.forbidden(f"Not permitted to read {resource_type}.")
 
@@ -98,7 +101,9 @@ def _handle_read(mapper, resource_type, resource_id):
 
 def _handle_search(mapper, resource_type):
 	args = frappe.local.request.args
-	filters = policy.scope_filters(mapper.DOCTYPE, mapper.build_filters(args))
+	filters = mapper.build_filters(args)  # None: the search params match nothing
+	if filters is not None:
+		filters = policy.scope_filters(mapper.DOCTYPE, filters)
 	count = search.parse_count(args)
 	offset = search.parse_offset(args)
 	resources, total = mapper.search(filters, count, offset) if filters is not None else ([], 0)

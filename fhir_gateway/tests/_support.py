@@ -6,6 +6,7 @@ import threading
 import uuid
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from unittest.mock import patch
 
 import frappe
 
@@ -212,3 +213,23 @@ def local_request(request):
 				del frappe.local.request
 			except AttributeError:
 				pass
+
+
+# Patients the read-exclusion hook reports as declined, for tests that register `declined_hook()`.
+DECLINED = set()
+
+
+def declined():
+	return set(DECLINED)
+
+
+def declined_hook():
+	"""Registers `declined` as the site's `fhir_read_excluded_patients` hook for the block it is used in."""
+	real = frappe.get_hooks
+
+	def get_hooks(name=None, *args, **kwargs):
+		if name == "fhir_read_excluded_patients":
+			return ["fhir_gateway.tests._support.declined"]
+		return real(name, *args, **kwargs)
+
+	return patch("frappe.get_hooks", side_effect=get_hooks)

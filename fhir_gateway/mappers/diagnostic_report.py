@@ -8,14 +8,15 @@ from fhir_gateway.mappers._shared import (
 	get_doc,
 	search_docs,
 	strip_fhir_date_prefix,
-	strip_reference_prefix,
 )
+from fhir_gateway.sync import patient_identity
 
 DOCTYPE = "Diagnostic Report"
 RESOURCE_TYPE = "DiagnosticReport"
 
 SEARCH_PARAMS = {
 	"patient": "reference",
+	"subject": "reference",
 	"_lastUpdated": "date",
 }
 
@@ -30,7 +31,7 @@ _STATUS_MAP = {
 }
 
 
-def to_fhir(doc):
+def to_fhir(doc, upids=None):
 	resource = {
 		"resourceType": RESOURCE_TYPE,
 		"id": doc.name,
@@ -41,7 +42,7 @@ def to_fhir(doc):
 		# (what generated this report, e.g. a Lab Test) would be a better source if this gateway
 		# starts mapping that resource type too.
 		"code": {"text": doc.name},
-		"subject": {"reference": f"Patient/{doc.patient}"},
+		"subject": patient_identity.read_reference(doc.patient, upids),
 	}
 	if doc.practitioner:
 		resource["performer"] = [{"reference": f"Practitioner/{doc.practitioner}"}]
@@ -56,11 +57,9 @@ def to_fhir(doc):
 
 def build_filters(args):
 	filters = {}
-	if args.get("patient"):
-		filters["patient"] = strip_reference_prefix(args["patient"], "Patient")
 	if args.get("_lastUpdated"):
 		filters["modified"] = (">=", fhir_instant_to_site_time(args["_lastUpdated"]))
-	return filters
+	return patient_identity.with_patient(filters, args)
 
 
 get = partial(get_doc, DOCTYPE)
