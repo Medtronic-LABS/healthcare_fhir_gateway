@@ -58,7 +58,7 @@ class TestPatientLookup(unittest.TestCase):
 		identifiers = patient_mapper.to_fhir(self.patient)["identifier"]
 		upid = [i for i in identifiers if i.get("type", {}).get("coding", [{}])[0].get("code") == "UPID"]
 		self.assertEqual([i["value"] for i in upid], [self.upid])
-		self.assertEqual(identifiers[0]["value"], self.patient.name)
+		self.assertEqual([i["value"] for i in identifiers], [self.upid])
 
 	def test_read_by_upid_or_by_name(self):
 		for key in (self.upid, self.patient.name):
@@ -107,7 +107,7 @@ class TestPatientLookup(unittest.TestCase):
 			self.assertEqual(router._handle_read(patient_mapper, "Patient", self.patient.name).status_code, 404)
 			self.assertEqual(self._search(identifier=self.upid)["total"], 0)
 			listed = [e["resource"]["id"] for e in self._search().get("entry", [])]
-			self.assertNotIn(self.patient.name, listed)
+			self.assertNotIn(self.upid, listed)
 
 	def test_an_undeclined_patient_is_still_served_when_the_hook_is_registered(self):
 		DECLINED.add("someone-else")

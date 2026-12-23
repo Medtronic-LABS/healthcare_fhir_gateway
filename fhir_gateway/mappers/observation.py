@@ -16,9 +16,10 @@ from fhir_gateway.mappers._shared import (
 	as_str_datetime,
 	codification_to_coding,
 	fhir_instant_to_site_time,
+	render_page,
 	strip_fhir_date_prefix,
-	strip_reference_prefix,
 )
+from fhir_gateway.sync import patient_identity
 
 DOCTYPE = "Observation"  # the primary source; vital_signs.DOCTYPE is the secondary one
 RESOURCE_TYPE = "Observation"
@@ -30,6 +31,7 @@ ALL_DOCTYPES = [DOCTYPE, vital_signs.DOCTYPE]
 
 SEARCH_PARAMS = {
 	"patient": "reference",
+	"subject": "reference",
 	"_lastUpdated": "date",
 }
 
@@ -63,18 +65,18 @@ _CATEGORY_MAP = {
 }
 
 
-def to_fhir(doc):
+def to_fhir(doc, upids=None):
 	if doc.doctype == vital_signs.DOCTYPE:
-		return vital_signs.to_fhir(doc)
-	return _from_observation_doc(doc)
+		return vital_signs.to_fhir(doc, upids)
+	return _from_observation_doc(doc, upids)
 
 
-def _from_observation_doc(doc):
+def _from_observation_doc(doc, upids=None):
 	resource = {
 		"resourceType": RESOURCE_TYPE,
 		"id": doc.name,
 		"status": _STATUS_MAP.get(doc.status, "unknown"),
-		"subject": {"reference": f"Patient/{doc.patient}"},
+		"subject": patient_identity.read_reference(doc.patient, upids),
 	}
 	coding = codification_to_coding(doc.codification_table)
 	resource["code"] = {"coding": coding} if coding else {"text": doc.observation_template or doc.name}
@@ -124,8 +126,7 @@ def _set_value(resource, doc):
 
 def build_filters(args):
 	filters = {}
-	if args.get("patient"):
-		filters["patient"] = strip_reference_prefix(args["patient"], "Patient")
+	filters.update(patient_identity.patient_filters(args))
 	if args.get("_lastUpdated"):
 		filters["modified"] = (">=", fhir_instant_to_site_time(args["_lastUpdated"]))
 	return filters
@@ -156,5 +157,5 @@ def search(filters, limit, offset):
 
 	total = len(rows)
 	page = rows[offset : offset + limit]
-	resources = [to_fhir(frappe.get_doc(r["_source"], r["name"])) for r in page]
+	resources = render_page(to_fhir, [frappe.get_doc(r["_source"], r["name"]) for r in page])
 	return resources, total

@@ -81,12 +81,17 @@ paths:
         - $ref: "#/components/parameters/ResourceType"
         - name: identifier
           in: query
-          description: Patient only -- exact match on the Frappe document id or the UPID, as a bare value or `system|value`. Patients an app has excluded from reads (see `fhir_read_excluded_patients`) are never returned.
+          description: Patient only -- exact match on the UPID (or, for backwards compatibility, the Frappe document id), as a bare value or `system|value`. Patients an app has excluded from reads (see `fhir_read_excluded_patients`) are never returned.
           schema:
             type: string
         - name: patient
           in: query
-          description: "Encounter/Observation/MedicationRequest/DiagnosticReport only -- a `Patient/{id}` reference or bare id."
+          description: "Encounter/Observation/MedicationRequest/DiagnosticReport only -- a `Patient/{UPID}` reference or bare UPID (the Frappe document id is still accepted as input). `subject` is an alias."
+          schema:
+            type: string
+        - name: subject
+          in: query
+          description: "Alias of `patient`."
           schema:
             type: string
         - name: _lastUpdated
@@ -188,6 +193,7 @@ components:
           enum: [Patient]
         id:
           type: string
+          description: "The patient's UPID. A patient with no UPID yet is served under its Frappe document name."
         active:
           type: boolean
         identifier:

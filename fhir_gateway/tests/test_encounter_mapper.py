@@ -59,7 +59,9 @@ class TestEncounterMapper(unittest.TestCase):
 		self.assertEqual(resource["resourceType"], "Encounter")
 		self.assertEqual(resource["id"], doc.name)
 		self.assertEqual(resource["status"], "finished")
-		self.assertEqual(resource["subject"], {"reference": f"Patient/{doc.patient}"})
+		upid = frappe.db.get_value("Patient", doc.patient, "uid")
+		self.assertEqual(resource["subject"]["reference"], f"Patient/{upid}")
+		self.assertEqual(resource["subject"]["identifier"]["value"], upid)
 		self.assertEqual(resource["period"]["start"], "2026-01-01T07:00:00Z")
 
 	def test_every_real_status_option_is_mapped(self):

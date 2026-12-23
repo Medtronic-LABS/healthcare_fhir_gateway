@@ -16,25 +16,26 @@ from fhir_gateway.mappers._shared import (
 	get_doc,
 	search_docs,
 	strip_fhir_date_prefix,
-	strip_reference_prefix,
 )
+from fhir_gateway.sync import patient_identity
 
 DOCTYPE = "Medication Request"
 RESOURCE_TYPE = "MedicationRequest"
 
 SEARCH_PARAMS = {
 	"patient": "reference",
+	"subject": "reference",
 	"_lastUpdated": "date",
 }
 
 
-def to_fhir(doc):
+def to_fhir(doc, upids=None):
 	resource = {
 		"resourceType": RESOURCE_TYPE,
 		"id": doc.name,
 		"status": fhir_enum_code(code_value_string(doc.status)) or "unknown",
 		"intent": fhir_enum_code(code_value_string(doc.intent)) or "order",
-		"subject": {"reference": f"Patient/{doc.patient}"},
+		"subject": patient_identity.read_reference(doc.patient, upids),
 	}
 	if doc.priority:
 		resource["priority"] = fhir_enum_code(code_value_string(doc.priority)) or "routine"
@@ -69,8 +70,7 @@ def to_fhir(doc):
 
 def build_filters(args):
 	filters = {}
-	if args.get("patient"):
-		filters["patient"] = strip_reference_prefix(args["patient"], "Patient")
+	filters.update(patient_identity.patient_filters(args))
 	if args.get("_lastUpdated"):
 		filters["modified"] = (">=", fhir_instant_to_site_time(args["_lastUpdated"]))
 	return filters

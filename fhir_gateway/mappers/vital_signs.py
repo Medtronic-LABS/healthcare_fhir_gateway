@@ -8,6 +8,7 @@ builds the resource for a Vital Signs source row.
 """
 
 from fhir_gateway.mappers._shared import UCUM_SYSTEM, as_float, as_str_datetime, combine_date_time
+from fhir_gateway.sync import patient_identity
 
 DOCTYPE = "Vital Signs"
 
@@ -40,7 +41,7 @@ _COMPONENTS = [
 _NEVER_ZERO = {"height", "weight", "bmi"}
 
 
-def to_fhir(doc):
+def to_fhir(doc, upids=None):
 	components = []
 	for fieldname, code, display, unit in _COMPONENTS:
 		value = as_float(doc.get(fieldname))
@@ -71,7 +72,7 @@ def to_fhir(doc):
 		"code": {
 			"coding": [{"system": "http://loinc.org", "code": "85353-1", "display": "Vital signs panel"}]
 		},
-		"subject": {"reference": f"Patient/{doc.patient}"},
+		"subject": patient_identity.read_reference(doc.patient, upids),
 	}
 	effective = combine_date_time(doc.signs_date, doc.signs_time)
 	if effective:

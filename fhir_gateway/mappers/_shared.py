@@ -88,7 +88,19 @@ def search_docs(doctype, to_fhir, filters, limit, offset):
 		limit_start=offset,
 		limit_page_length=limit,
 	)
-	return [to_fhir(frappe.get_doc(doctype, n)) for n in names], total
+	return render_page(to_fhir, [frappe.get_doc(doctype, n) for n in names]), total
+
+
+def render_page(to_fhir, docs):
+	"""`docs` as FHIR resources. A doc with a `patient` link gets that patient's UPID from one query for
+	the whole page (see sync/patient_identity.py), not one per resource."""
+	from fhir_gateway.sync import patient_identity  # imported here: patient_identity imports this module
+
+	patients = {d.get("patient") for d in docs}
+	if not patients - {None}:
+		return [to_fhir(d) for d in docs]
+	upids = patient_identity.upids_for(patients)
+	return [to_fhir(d, upids=upids) for d in docs]
 
 
 def codification_to_coding(codification_table):
