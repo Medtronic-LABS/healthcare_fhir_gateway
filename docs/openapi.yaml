@@ -81,7 +81,7 @@ paths:
         - $ref: "#/components/parameters/ResourceType"
         - name: identifier
           in: query
-          description: Patient only -- exact match on the UPID (or, for backwards compatibility, the Frappe document id), as a bare value or `system|value`. Patients an app has excluded from reads (see `fhir_read_excluded_patients`) are never returned.
+          description: Patient only -- exact match on the UPID (or, for backwards compatibility, the Frappe document id), as a bare value or `system|value`. Patients an app has excluded from reads (`fhir_read_excluded_patients`), or that fall outside the patient scope the apps set (`fhir_read_patient_scope`), are never returned.
           schema:
             type: string
         - name: patient

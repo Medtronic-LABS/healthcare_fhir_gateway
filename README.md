@@ -77,3 +77,17 @@ Pre-commit is configured to use the following tools for checking and formatting 
 ### License
 
 gpl-3.0
+
+## Read-scope hooks
+
+An app can narrow what the read API serves without the gateway knowing why (consent, a programme):
+
+- `fhir_read_excluded_patients`: callables returning the names of Patients to hide.
+- `fhir_read_patient_scope`: callables `fn() -> dict | None` returning Frappe filters on **Patient**,
+  for example `{"sharing": "Yes"}`. Only patients matching them are readable; several apps' scopes are
+  ANDed. `None` means "no restriction from this app"; any other answer that is not a non-empty dict
+  (`{}`, `""`, a list) counts as nothing readable, and so does a hook that raises (logged once per
+  request). A record with no patient is hidden under a scope.
+
+Anything outside the scope is answered as not found (404 on a read by id, absent from searches and
+totals), whatever the way it is asked for: id, UPID, name, `subject`, `identifier`.

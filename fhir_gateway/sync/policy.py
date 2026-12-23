@@ -3,9 +3,17 @@
 `fhir_sync_should_skip`: callables `fn(doc) -> bool | str`; any truthy answer stops the record's events
 at creation (`triggers`) and again at dispatch (`dispatcher`), where a delivery that was already queued
 is Cancelled. The answer may be a string, used as the reason. The gateway knows nothing about the
-purpose -- consent, a programme, test data."""
+purpose -- consent, a programme, test data.
+
+`fhir_read_excluded_patients`: callables returning Patient names to keep out of the read API.
+`fhir_read_patient_scope`: callables returning a dict of Patient filters; only patients matching them
+are readable (see `patient_scope`). Reads outside either are answered as not found."""
 
 import frappe
+from pypika import Field
+
+# What `patient_scope` answers when a registered scope could not be evaluated: nothing is readable.
+NOTHING = object()
 
 
 def skip_reason(doc):
@@ -28,7 +36,77 @@ def excluded_patients():
 	return names
 
 
+def patient_scope():
+	"""The allow-scope the apps put on the read API: `fhir_read_patient_scope`, callables
+	`fn() -> dict | None` returning Frappe filters on Patient (for example `{"some_field": "Yes"}`).
+	Only patients matching every app's filters are readable; a record with no patient is not. The
+	gateway knows nothing about why (consent, a programme).
+
+	Only `None` means "no restriction from this app". Any other answer that is not a non-empty dict of
+	filters -- `{}`, `""`, `0`, a list -- is a scope that is missing or broken, and failing open would
+	serve every patient, so it counts as nothing readable (an app returns `NOTHING` to say so itself).
+
+	A list of filter dicts, or None when no app restricts reads, or NOTHING."""
+	scopes = []
+	for path in frappe.get_hooks("fhir_read_patient_scope") or []:
+		try:
+			scope = frappe.get_attr(path)()
+		# deliberately broad: whatever a hook raises (a bad field name, a database error, a bug), the
+		# only safe answer is "nothing readable", never "everything readable"
+		except Exception:
+			_scope_failed(path, frappe.get_traceback())
+			return NOTHING
+		if scope is None:
+			continue
+		if scope is NOTHING or not isinstance(scope, dict) or not scope:
+			_scope_failed(path, f"answered {scope!r}: None, or a non-empty dict of Patient filters, expected")
+			return NOTHING
+		scopes.append(scope)
+	return scopes or None
+
+
+def _scope_failed(path, detail):
+	"""Logs a failing scope once per request: every read path asks for the scope again."""
+	logged = frappe.flags.setdefault("fhir_read_scope_failures", set())
+	if path not in logged:
+		logged.add(path)
+		frappe.log_error(detail, f"fhir_gateway: read scope {path} failed")
+
+
+def in_scope_patients(scopes):
+	"""A query returning the names of the patients inside `scopes` (from `patient_scope`)."""
+	return frappe.qb.get_query("Patient", filters=scopes, fields=["name"])
+
+
+def _links_patient(doctype):
+	return doctype == "Patient" or frappe.get_meta(doctype).has_field("patient")
+
+
+def _within_scope(doctype, filters):
+	"""`filters` with the patient allow-scope ANDed on, or None when nothing may be read.
+
+	A subquery, not a list of names: the database joins on the patient index however many patients
+	are in scope, one statement per search and no per-patient fan-out. A row whose `patient` is empty
+	matches no patient, so it is never readable under a scope."""
+	scopes = patient_scope()
+	if scopes is None or not _links_patient(doctype):
+		return filters
+	if scopes is NOTHING:
+		return None
+	own = [filters] if isinstance(filters, dict) else list(filters)
+	if doctype == "Patient":
+		return [*own, *scopes]
+	return [*own, Field("patient").isin(in_scope_patients(scopes))]
+
+
 def scope_filters(doctype, filters):
+	"""`filters` (a dict) narrowed to leave out the excluded patients and to stay inside the patient
+	allow-scope, or None when nothing is left."""
+	filters = _without_excluded(doctype, filters)
+	return None if filters is None else _within_scope(doctype, filters)
+
+
+def _without_excluded(doctype, filters):
 	"""`filters` (a dict) narrowed to leave out the excluded patients, or None when nothing is left."""
 	excluded = excluded_patients()
 	if not excluded or (doctype != "Patient" and not frappe.get_meta(doctype).has_field("patient")):
@@ -48,11 +126,17 @@ def scope_filters(doctype, filters):
 
 
 def is_excluded(doc):
-	"""Whether a single read of `doc` must be refused as if it did not exist."""
-	excluded = excluded_patients()
-	if not excluded:
+	"""Whether a single read of `doc` must be refused as if it did not exist: its patient is excluded,
+	or outside the patient allow-scope (a record with no patient is outside any scope)."""
+	patient_name = doc.name if doc.doctype == "Patient" else doc.get("patient")
+	if patient_name in excluded_patients():
+		return True
+	scopes = patient_scope()
+	if scopes is None or not _links_patient(doc.doctype):
 		return False
-	return (doc.name if doc.doctype == "Patient" else doc.get("patient")) in excluded
+	if scopes is NOTHING or not patient_name:
+		return True
+	return not frappe.db.count("Patient", filters=[{"name": patient_name}, *scopes])
 
 
 def has_skip_hooks():

@@ -223,13 +223,52 @@ def declined():
 	return set(DECLINED)
 
 
-def declined_hook():
-	"""Registers `declined` as the site's `fhir_read_excluded_patients` hook for the block it is used in."""
+def _registered(hook_name, *paths):
+	"""Patches `frappe.get_hooks` so the site has `paths` registered for `hook_name`."""
 	real = frappe.get_hooks
 
 	def get_hooks(name=None, *args, **kwargs):
-		if name == "fhir_read_excluded_patients":
-			return ["fhir_gateway.tests._support.declined"]
+		if name == hook_name:
+			return list(paths)
 		return real(name, *args, **kwargs)
 
 	return patch("frappe.get_hooks", side_effect=get_hooks)
+
+
+def declined_hook():
+	"""Registers `declined` as the site's `fhir_read_excluded_patients` hook for the block it is used in."""
+	return _registered("fhir_read_excluded_patients", "fhir_gateway.tests._support.declined")
+
+
+# What each registered `fhir_read_patient_scope` hook answers, in registration order (see
+# `patient_scope_hook`). An answer that is an exception instance is raised instead.
+SCOPE_ANSWERS = []
+
+
+def _scope_answer(index):
+	answer = SCOPE_ANSWERS[index]
+	if isinstance(answer, Exception):
+		raise answer
+	return answer
+
+
+def scope_answer_0():
+	return _scope_answer(0)
+
+
+def scope_answer_1():
+	return _scope_answer(1)
+
+
+@contextmanager
+def patient_scope_hook(*answers):
+	"""Registers one `fhir_read_patient_scope` hook per answer (at most two) for the block: each answers
+	with its dict of filters, None, anything else the policy must refuse, or raises when the answer is
+	an exception instance."""
+	paths = [f"fhir_gateway.tests._support.scope_answer_{i}" for i in range(len(answers))]
+	SCOPE_ANSWERS[:] = answers
+	try:
+		with _registered("fhir_read_patient_scope", *paths):
+			yield
+	finally:
+		SCOPE_ANSWERS.clear()
