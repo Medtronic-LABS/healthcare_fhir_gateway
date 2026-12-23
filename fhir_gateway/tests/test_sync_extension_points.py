@@ -215,3 +215,26 @@ class TestSkipHook(_Fixtures):
 		frappe.db.set_value(EVENT, event.name, "creation", "2000-01-01 00:00:00", update_modified=False)
 		retention.purge_delivered_events()
 		self.assertFalse(frappe.db.exists(EVENT, event.name))
+
+
+class TestOnChange(_Fixtures):
+	"""`on_change` serves a doctype that is not submittable: the insert is the "submit" event, every
+	later save an "update"."""
+
+	def _run(self, doc, *methods):
+		with patch.object(triggers, "_enqueue") as enqueue:
+			for method in methods:
+				triggers.on_change(doc, method)
+		return [c.args[1] for c in enqueue.call_args_list]
+
+	def test_an_insert_is_one_submit_event_even_though_on_update_follows_it(self):
+		doc = frappe._dict(flags=frappe._dict(in_insert=True))
+		self.assertEqual(self._run(doc, "after_insert", "on_update"), ["submit"])
+
+	def test_an_insert_wired_only_to_on_update_is_still_a_submit(self):
+		doc = frappe._dict(flags=frappe._dict(in_insert=True))
+		self.assertEqual(self._run(doc, "on_update"), ["submit"])
+
+	def test_a_later_save_is_an_update_version(self):
+		doc = frappe._dict(flags=frappe._dict(in_insert=False))
+		self.assertEqual(self._run(doc, "on_update"), ["update"])

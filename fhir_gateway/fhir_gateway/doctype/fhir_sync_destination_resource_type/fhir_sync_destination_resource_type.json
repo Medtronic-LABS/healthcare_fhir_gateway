@@ -13,7 +13,7 @@
    "fieldtype": "Select",
    "in_list_view": 1,
    "label": "Resource Type",
-   "options": "Encounter\nObservation\nCondition\nMedicationRequest\nServiceRequest\nPatient",
+   "options": "Encounter\nObservation\nCondition\nMedicationRequest\nServiceRequest\nPatient\nAppointment",
    "reqd": 1
   }
  ],
