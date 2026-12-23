@@ -96,11 +96,14 @@ def get(resource_id):
 
 def build_filters(args):
 	"""Translate the subset of query params this resource supports into Frappe `get_list` filters.
-	Unknown params are ignored rather than erroring -- matches typical lenient FHIR server search
+	None means the search matches nothing. Unknown params are ignored rather than erroring -- matches typical lenient FHIR server search
 	behaviour for an unsupported param, rather than failing the whole request."""
 	filters = {}
 	if args.get("identifier"):
-		filters["name"] = patient_identity.resolve_name(args["identifier"]) or ""
+		name = patient_identity.resolve_name(args["identifier"])
+		if not name:
+			return None  # matches nothing
+		filters["name"] = name
 	if args.get("_lastUpdated"):
 		filters["modified"] = (">=", fhir_instant_to_site_time(args["_lastUpdated"]))
 	return filters

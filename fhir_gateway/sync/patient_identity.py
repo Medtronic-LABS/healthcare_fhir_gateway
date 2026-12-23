@@ -81,15 +81,21 @@ def resolve_name(value):
 	value = strip_reference_prefix(value.rsplit("|", 1)[-1].strip(), "Patient")
 	if not value:
 		return None
-	by_name = value if frappe.db.exists("Patient", value) else None
+	# the stored spelling, not the caller's: the database matches names case- and accent-insensitively,
+	# and the read-exclusion policy compares exact names
+	by_name = frappe.db.get_value("Patient", value, "name")
 	by_upid = frappe.db.get_value("Patient", {UPID_FIELD: value}, "name")
 	if by_name and by_upid and by_name != by_upid:
 		return None
 	return by_name or by_upid
 
 
-def patient_filters(args):
-	"""The `patient` (or `subject`) search param as a `patient` doctype filter; a value that names no
-	patient filters to nothing rather than being ignored."""
+def with_patient(filters, args):
+	"""`filters` plus the `patient` (or `subject`) search param as a `patient` doctype filter. None
+	when the value names no patient (unknown or ambiguous): the search matches nothing, which a filter
+	cannot say -- an empty value would match every row that has no patient."""
 	value = args.get("patient") or args.get("subject")
-	return {"patient": resolve_name(value) or ""} if value else {}
+	if not value:
+		return filters
+	name = resolve_name(value)
+	return {**filters, "patient": name} if name else None

@@ -3,31 +3,13 @@
 import json
 import unittest
 import uuid
-from unittest.mock import patch
 
 import frappe
 
 from fhir_gateway import router
 from fhir_gateway.mappers import observation, patient as patient_mapper
 from fhir_gateway.sync import policy
-from fhir_gateway.tests._support import make_patient
-
-DECLINED = set()
-
-
-def _declined():
-	return set(DECLINED)
-
-
-def _hooks():
-	real = frappe.get_hooks
-
-	def get_hooks(name=None, *args, **kwargs):
-		if name == "fhir_read_excluded_patients":
-			return ["fhir_gateway.tests.test_patient_lookup_and_scope._declined"]
-		return real(name, *args, **kwargs)
-
-	return patch("frappe.get_hooks", side_effect=get_hooks)
+from fhir_gateway.tests._support import DECLINED, declined_hook, make_patient
 
 
 def _body(response):
@@ -102,7 +84,7 @@ class TestPatientLookup(unittest.TestCase):
 
 	def test_a_declined_patient_cannot_be_read_or_listed(self):
 		DECLINED.add(self.patient.name)
-		with _hooks():
+		with declined_hook():
 			self.assertEqual(router._handle_read(patient_mapper, "Patient", self.upid).status_code, 404)
 			self.assertEqual(router._handle_read(patient_mapper, "Patient", self.patient.name).status_code, 404)
 			self.assertEqual(self._search(identifier=self.upid)["total"], 0)
@@ -111,13 +93,13 @@ class TestPatientLookup(unittest.TestCase):
 
 	def test_an_undeclined_patient_is_still_served_when_the_hook_is_registered(self):
 		DECLINED.add("someone-else")
-		with _hooks():
+		with declined_hook():
 			self.assertEqual(router._handle_read(patient_mapper, "Patient", self.upid).status_code, 200)
 			self.assertEqual(self._search(identifier=self.upid)["total"], 1)
 
 	def test_scope_filters_combine_with_the_callers_own_filter(self):
 		DECLINED.update({"a", "b"})
-		with _hooks():
+		with declined_hook():
 			self.assertIsNone(policy.scope_filters("Patient", {"name": "a"}))
 			self.assertEqual(policy.scope_filters("Patient", {"name": ("in", ["a", "c"])}), {"name": ("in", ["c"])})
 			self.assertIsNone(policy.scope_filters("Observation", {"patient": ("in", ["a", "b"])}))
@@ -127,7 +109,7 @@ class TestPatientLookup(unittest.TestCase):
 
 	def test_other_operators_keep_the_callers_filter_and_add_the_exclusion(self):
 		DECLINED.update({"a", "b"})
-		with _hooks():
+		with declined_hook():
 			rows = policy.scope_filters("Observation", {"patient": ("not in", ["x"]), "status": "Final"})
 		self.assertIn(["patient", "not in", ["x"]], rows)
 		self.assertIn(["status", "=", "Final"], rows)

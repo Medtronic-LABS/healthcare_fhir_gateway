@@ -77,10 +77,9 @@ def to_fhir(doc, upids=None):
 
 def build_filters(args):
 	filters = {}
-	filters.update(patient_identity.patient_filters(args))
 	if args.get("_lastUpdated"):
 		filters["modified"] = (">=", fhir_instant_to_site_time(args["_lastUpdated"]))
-	return filters
+	return patient_identity.with_patient(filters, args)
 
 
 get = partial(get_doc, DOCTYPE)
