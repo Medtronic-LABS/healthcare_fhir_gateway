@@ -3,7 +3,11 @@
 `fhir_sync_should_skip`: callables `fn(doc) -> bool | str`; any truthy answer stops the record's events
 at creation (`triggers`) and again at dispatch (`dispatcher`), where a delivery that was already queued
 is Cancelled. The answer may be a string, used as the reason. The gateway knows nothing about the
-purpose -- consent, a programme, test data."""
+purpose -- consent, a programme, test data.
+
+`fhir_read_excluded_patients`: callables returning Patient names to keep out of the read API.
+`fhir_read_patient_scope`: callables returning a dict of Patient filters; only patients matching them
+are readable (see `patient_scope`). Reads outside either are answered as not found."""
 
 import frappe
 from pypika import Field
@@ -35,25 +39,38 @@ def excluded_patients():
 def patient_scope():
 	"""The allow-scope the apps put on the read API: `fhir_read_patient_scope`, callables
 	`fn() -> dict | None` returning Frappe filters on Patient (for example `{"some_field": "Yes"}`).
-	Only patients matching every app's filters are readable -- an app that returns nothing adds no
-	restriction. The gateway knows nothing about why (consent, a programme).
+	Only patients matching every app's filters are readable; a record with no patient is not. The
+	gateway knows nothing about why (consent, a programme).
 
-	A list of filter dicts, or None when no app restricts reads. NOTHING when a scope could not be
-	evaluated: failing open would serve every patient, so none is served."""
+	Only `None` means "no restriction from this app". Any other answer that is not a non-empty dict of
+	filters -- `{}`, `""`, `0`, a list -- is a scope that is missing or broken, and failing open would
+	serve every patient, so it counts as nothing readable (an app returns `NOTHING` to say so itself).
+
+	A list of filter dicts, or None when no app restricts reads, or NOTHING."""
 	scopes = []
 	for path in frappe.get_hooks("fhir_read_patient_scope") or []:
 		try:
 			scope = frappe.get_attr(path)()
-			if scope and not isinstance(scope, dict):
-				raise TypeError(f"{path} returned {type(scope).__name__}, not a dict of filters")
 		# deliberately broad: whatever a hook raises (a bad field name, a database error, a bug), the
 		# only safe answer is "nothing readable", never "everything readable"
 		except Exception:
-			frappe.log_error(frappe.get_traceback(), f"fhir_gateway: read scope {path} failed")
+			_scope_failed(path, frappe.get_traceback())
 			return NOTHING
-		if scope:
-			scopes.append(scope)
+		if scope is None:
+			continue
+		if scope is NOTHING or not isinstance(scope, dict) or not scope:
+			_scope_failed(path, f"answered {scope!r}: None, or a non-empty dict of Patient filters, expected")
+			return NOTHING
+		scopes.append(scope)
 	return scopes or None
+
+
+def _scope_failed(path, detail):
+	"""Logs a failing scope once per request: every read path asks for the scope again."""
+	logged = frappe.flags.setdefault("fhir_read_scope_failures", set())
+	if path not in logged:
+		logged.add(path)
+		frappe.log_error(detail, f"fhir_gateway: read scope {path} failed")
 
 
 def in_scope_patients(scopes):

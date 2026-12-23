@@ -240,19 +240,35 @@ def declined_hook():
 	return _registered("fhir_read_excluded_patients", "fhir_gateway.tests._support.declined")
 
 
-# The Patient filters the allow-scope hook reports, for tests that register `patient_scope_hook()`.
-# None: this app puts no restriction on reads.
-PATIENT_SCOPE = {"filters": None}
+# What each registered `fhir_read_patient_scope` hook answers, in registration order (see
+# `patient_scope_hook`). An answer that is an exception instance is raised instead.
+SCOPE_ANSWERS = []
 
 
-def patient_scope():
-	return PATIENT_SCOPE["filters"]
+def _scope_answer(index):
+	answer = SCOPE_ANSWERS[index]
+	if isinstance(answer, Exception):
+		raise answer
+	return answer
 
 
-def failing_patient_scope():
-	raise RuntimeError("scope unavailable")
+def scope_answer_0():
+	return _scope_answer(0)
 
 
-def patient_scope_hook(*paths):
-	"""Registers `patient_scope` (or `paths`) as the site's `fhir_read_patient_scope` hook."""
-	return _registered("fhir_read_patient_scope", *(paths or ("fhir_gateway.tests._support.patient_scope",)))
+def scope_answer_1():
+	return _scope_answer(1)
+
+
+@contextmanager
+def patient_scope_hook(*answers):
+	"""Registers one `fhir_read_patient_scope` hook per answer (at most two) for the block: each answers
+	with its dict of filters, None, anything else the policy must refuse, or raises when the answer is
+	an exception instance."""
+	paths = [f"fhir_gateway.tests._support.scope_answer_{i}" for i in range(len(answers))]
+	SCOPE_ANSWERS[:] = answers
+	try:
+		with _registered("fhir_read_patient_scope", *paths):
+			yield
+	finally:
+		SCOPE_ANSWERS.clear()
