@@ -21,12 +21,18 @@ def ensure_gender(value):
 		frappe.get_doc({"doctype": "Gender", "gender": value}).insert(ignore_permissions=True)
 
 
+SHARING_FIELD = "cce_sharing"
+
+
 def make_patient(**fields):
 	# invite_user=0: healthcare's own Patient controller auto-creates a linked User when `email` is
 	# set unless this is explicitly off -- a side effect most callers have no interest in and that
 	# would otherwise leak a User record their tearDown doesn't know to clean up.
 	# A UPID by default: outbound sync holds back the events of a patient who has none, so a test that
 	# wants the unattributed case passes uid="" explicitly.
+	# Sharing agreed by default, when an installed app records that decision (Outreach's Yes-only
+	# consent withholds a patient with none): these tests exercise the gateway, not an app's consent.
+	# A test about consent passes cce_sharing explicitly.
 	values = {
 		"doctype": "Patient",
 		"sex": "Male",
@@ -34,6 +40,8 @@ def make_patient(**fields):
 		"invite_user": 0,
 		"uid": f"TEST-{uuid.uuid4()}",
 	}
+	if frappe.get_meta("Patient").has_field(SHARING_FIELD):
+		values[SHARING_FIELD] = "Yes"
 	values.update(fields)
 	ensure_gender(values.get("sex"))
 	doc = frappe.get_doc(values)

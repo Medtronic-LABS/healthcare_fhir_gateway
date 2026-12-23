@@ -9,7 +9,7 @@ import frappe
 from fhir_gateway import router
 from fhir_gateway.mappers import observation, patient as patient_mapper
 from fhir_gateway.sync import policy
-from fhir_gateway.tests._support import DECLINED, declined_hook, make_patient
+from fhir_gateway.tests._support import DECLINED, _registered, declined_hook, make_patient
 
 
 def _body(response):
@@ -20,6 +20,12 @@ class TestPatientLookup(unittest.TestCase):
 	def setUp(self):
 		self._docs = []
 		DECLINED.clear()
+		# a site may register read hooks of its own (the Outreach app does): start from none, so what a
+		# test sees is only what it registers
+		for hook in ("fhir_read_excluded_patients", "fhir_read_patient_scope"):
+			isolated = _registered(hook)
+			isolated.start()
+			self.addCleanup(isolated.stop)
 		self.upid = f"UPID-{uuid.uuid4()}"
 		self.patient = make_patient(first_name="Lookup", last_name="Case", uid=self.upid, dob="1970-01-01", sex="Female")
 		self._docs.append(("Patient", self.patient.name))
