@@ -51,6 +51,10 @@ class TestApply(unittest.TestCase):
 		out = annotate.apply({"category": [mine]}, "ServiceRequest", {"category": [STEP]})
 		self.assertEqual(out["category"], [mine, {"coding": [STEP]}])
 
+	def test_a_category_answered_twice_is_sent_once_and_cleaned(self):
+		out = annotate.apply({}, "ServiceRequest", {"category": [{**STEP, "junk": 1}, STEP]})
+		self.assertEqual(out["category"], [{"coding": [STEP]}])
+
 	def test_a_code_is_added_to_the_codings(self):
 		out = annotate.apply({"code": {"coding": [OTHER], "text": "Glucose"}}, "Observation", {"code": [STEP]})
 		self.assertEqual(out["code"], {"coding": [OTHER, STEP], "text": "Glucose"})

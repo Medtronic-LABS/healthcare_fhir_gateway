@@ -32,7 +32,7 @@ def apply(payload, resource_type, annotation):
 	if categories := annotation.get("category"):
 		concepts = list(out.get("category") or [])
 		present = [c for concept in concepts for c in concept.get("coding") or []]
-		concepts += [{"coding": [c]} for c in categories if not any(_same(p, c) for p in present)]
+		concepts += [{"coding": [c]} for c in _added(present, categories)[len(present):]]
 		out["category"] = concepts
 	if codes := annotation.get("code"):
 		concept = dict(out.get("code") or {})
