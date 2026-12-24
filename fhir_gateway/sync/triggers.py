@@ -24,7 +24,7 @@ from fhir_gateway.mappers import (
 	observation,
 	service_request,
 )
-from fhir_gateway.sync import held, outbox, patient_identity, policy
+from fhir_gateway.sync import held, journey_type, outbox, patient_identity, policy
 
 _SAVEPOINT = "fhir_gateway_sync"
 _ENCOUNTER = "Patient Encounter"
@@ -109,16 +109,25 @@ def _events_for(doc, event):
 
 def build_events(doc, event="submit"):
 	"""The doc's events, each naming its patient the way a destination keys patients (see
-	patient_identity). One lookup serves every event: they all belong to this doc's patient."""
+	patient_identity) and carrying the journey type an app gives it (see journey_type). One lookup serves
+	every event: they all belong to this doc's patient."""
 	events = _events_for(doc, event)
 	if not events:
 		return events
 	subject = patient_identity.subject_for(doc.patient)
 	# a Patient resource is the subject: it names itself and has no `subject` to set
-	return [
+	named = [
 		e if e.resource_type == "Patient" else e._replace(payload=patient_identity.apply(e.payload, subject))
 		for e in events
 	]
+	return [_typed(doc, e) for e in named] if policy.has_journey_hooks() else named
+
+
+def _typed(doc, event):
+	coding = policy.journey_type(doc, event.resource_type)
+	if not coding:
+		return event
+	return event._replace(payload=journey_type.apply(event.payload, event.resource_type, coding))
 
 
 def _encounter_of(doc):
