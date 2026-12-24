@@ -7,7 +7,7 @@ from unittest.mock import patch
 import frappe
 
 from fhir_gateway.sync import patient_identity, triggers
-from fhir_gateway.tests._support import make_patient, site_timezone
+from fhir_gateway.tests._support import _registered, make_patient, site_timezone
 
 UPID = "260225-0002-5501"
 
@@ -63,7 +63,10 @@ class TestPatientIdentity(unittest.TestCase):
 
 	def test_every_event_of_a_submit_carries_the_upid_subject(self):
 		# the timezone is pinned: reading it would otherwise go through the patched get_value
-		with site_timezone(), patch.object(frappe.db, "get_value", return_value=UPID) as lookup:
+		# no app's annotate hook: an app installed on the site may read the database while classifying
+		with _registered("fhir_sync_annotate"), site_timezone(), patch.object(
+			frappe.db, "get_value", return_value=UPID
+		) as lookup:
 			events = triggers.build_events(_encounter())
 
 		self.assertEqual([e.resource_type for e in events], ["Encounter", "Observation"])

@@ -125,6 +125,35 @@ class TestSyncTriggers(unittest.TestCase):
 		frappe.db.commit()  # first attempts are scheduled as after-commit callbacks
 		return [c.args[0] for c in self.enqueue_attempt.call_args_list]
 
+	def test_on_start_sends_the_draft_encounter_as_in_progress_once(self):
+		patient = self._track(make_patient(first_name="Sync Test"))
+		doc = self._track(
+			frappe.get_doc(
+				{
+					"doctype": "Patient Encounter",
+					"patient": patient.name,
+					"practitioner": ensure_practitioner(),
+					"encounter_date": "2026-01-01",
+					"encounter_time": "10:00:00",
+					"appointment_type": ensure_appointment_type(),
+					"diagnosis": [{"diagnosis": self._diagnosis("Sync Test Fever")}],
+				}
+			).insert(ignore_permissions=True)
+		)
+		triggers.on_start(doc)
+		triggers.on_start(doc)
+
+		events = self._events(source_name=doc.name)
+		self.assertEqual([e.resource_type for e in events], ["Encounter"])
+		self.assertEqual(json.loads(events[0].fhir_payload)["status"], "in-progress")
+
+		doc.submit()
+		statuses = [
+			json.loads(e.fhir_payload)["status"]
+			for e in self._events(source_name=doc.name, resource_type="Encounter")
+		]
+		self.assertEqual(sorted(statuses), ["finished", "in-progress"])
+
 	def test_encounter_with_diagnoses_fans_out(self):
 		encounter = self._submit_encounter(diagnoses=["Sync Test Fever", "Sync Test Cough"])
 		self.assertEqual(self._sync_errors_logged(encounter), 0)
