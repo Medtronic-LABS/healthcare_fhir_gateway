@@ -5,6 +5,10 @@ at creation (`triggers`) and again at dispatch (`dispatcher`), where a delivery 
 is Cancelled. The answer may be a string, used as the reason. The gateway knows nothing about the
 purpose -- consent, a programme, test data.
 
+`fhir_sync_journey_type`: callables `fn(doc, resource_type) -> {"system", "code", "display"?} | None`; the first
+coding an app answers is the journey type of that record's event (see `journey_type`). The gateway knows
+nothing about the vocabulary or the stages.
+
 `fhir_read_excluded_patients`: callables returning Patient names to keep out of the read API.
 `fhir_read_patient_scope`: callables returning a dict of Patient filters; only patients matching them
 are readable (see `patient_scope`). Reads outside either are answered as not found."""
@@ -22,6 +26,27 @@ def skip_reason(doc):
 		answer = frappe.get_attr(path)(doc)
 		if answer:
 			return answer if isinstance(answer, str) else f"withheld by {path}"
+	return None
+
+
+def journey_type(doc, resource_type):
+	"""The journey type (a Coding) an app gives the event of `resource_type` built from `doc`, or None.
+	A hook that fails is logged and counts as no answer: a missing type must not lose the clinical event;
+	only a lost transaction (deadlock, lock timeout) is re-raised, as everywhere on the sync path."""
+	for path in frappe.get_hooks("fhir_sync_journey_type") or []:
+		try:
+			answer = frappe.get_attr(path)(doc, resource_type)
+		except Exception as e:
+			if frappe.db.is_deadlocked(e) or frappe.db.is_timedout(e):
+				raise
+			frappe.log_error(
+				title=f"FHIR journey type hook failed for {doc.doctype}",
+				reference_doctype=doc.doctype,
+				reference_name=doc.name,
+			)
+			continue
+		if isinstance(answer, dict) and answer.get("system") and answer.get("code"):
+			return answer
 	return None
 
 
@@ -141,6 +166,10 @@ def is_excluded(doc):
 
 def has_skip_hooks():
 	return bool(frappe.get_hooks("fhir_sync_should_skip"))
+
+
+def has_journey_hooks():
+	return bool(frappe.get_hooks("fhir_sync_journey_type"))
 
 
 def source_document(source_doctype, source_name):
