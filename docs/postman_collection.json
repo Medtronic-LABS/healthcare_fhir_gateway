@@ -492,7 +492,7 @@
                 }
               }
             },
-            "description": "Books the earliest free slot on booking_day (tomorrow to 14 days ahead) at the facility for the referral. basedOn is the referral external id or name. Refusal codes: no_slot, referral_closed, already_booked, wrong_patient, facility_not_found, date_out_of_window, sharing_not_consented, no_referral, bad_request. Patient must have sharing Yes."
+            "description": "Books the earliest free slot on booking_day (tomorrow to 14 days ahead) at the facility for the referral. basedOn is our referral id (the Outreach Referral name, e.g. REF-2026-00012), the id agreed with CCE. Refusal codes: no_slot, referral_closed, already_booked, wrong_patient, facility_not_found, date_out_of_window, sharing_not_consented, no_referral, bad_request. Patient must have sharing Yes."
           }
         },
         {
