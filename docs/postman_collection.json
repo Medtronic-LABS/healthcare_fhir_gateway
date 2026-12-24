@@ -1,34 +1,87 @@
 {
   "info": {
     "name": "FHIR Gateway",
-    "description": "Read-only FHIR R4 API over Frappe Healthcare's Patient/Encounter/Observation data. Fill in base_url/api_key/api_secret under this collection's Variables tab before running.",
+    "description": "Read API plus the inbound endpoints.\n\nReads: patients are identified by their UPID (Patient.id and every subject reference). Only patients whose sharing decision is Yes are readable; anyone else answers 404/empty.\nInbound: POST /fhir/<ResourceType> with the same token auth, Content-Type application/fhir+json and a unique X-Source-Event-Id. Re-posting the same event id returns the first outcome. In Inline mode the answer is 201 (processed) or 422 (rejected).",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {
     "type": "apikey",
     "apikey": [
-      { "key": "key", "value": "Authorization", "type": "string" },
-      { "key": "value", "value": "token {{api_key}}:{{api_secret}}", "type": "string" },
-      { "key": "in", "value": "header", "type": "string" }
+      {
+        "key": "key",
+        "value": "Authorization",
+        "type": "string"
+      },
+      {
+        "key": "value",
+        "value": "token {{api_key}}:{{api_secret}}",
+        "type": "string"
+      },
+      {
+        "key": "in",
+        "value": "header",
+        "type": "string"
+      }
     ]
   },
   "variable": [
-    { "key": "base_url", "value": "http://frappehealth.localhost:8081" },
-    { "key": "api_key", "value": "" },
-    { "key": "api_secret", "value": "" },
-    { "key": "patient_id", "value": "", "description": "Fill after running 'Search Patient' once" }
+    {
+      "key": "base_url",
+      "value": "http://frappehealth.localhost:8081"
+    },
+    {
+      "key": "api_key",
+      "value": ""
+    },
+    {
+      "key": "api_secret",
+      "value": ""
+    },
+    {
+      "key": "patient_id",
+      "value": "",
+      "description": "Fill after running 'Search Patient' once"
+    },
+    {
+      "key": "upid",
+      "value": ""
+    },
+    {
+      "key": "referral_id",
+      "value": ""
+    },
+    {
+      "key": "facility",
+      "value": ""
+    },
+    {
+      "key": "booking_day",
+      "value": ""
+    }
   ],
   "item": [
     {
       "name": "CapabilityStatement (no auth)",
       "request": {
         "method": "GET",
-        "auth": { "type": "noauth" },
-        "header": [{ "key": "Accept", "value": "application/fhir+json" }],
+        "auth": {
+          "type": "noauth"
+        },
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/fhir+json"
+          }
+        ],
         "url": {
           "raw": "{{base_url}}/fhir/metadata",
-          "host": ["{{base_url}}"],
-          "path": ["fhir", "metadata"]
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "fhir",
+            "metadata"
+          ]
         }
       }
     },
@@ -36,12 +89,27 @@
       "name": "Search Patient",
       "request": {
         "method": "GET",
-        "header": [{ "key": "Accept", "value": "application/fhir+json" }],
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/fhir+json"
+          }
+        ],
         "url": {
           "raw": "{{base_url}}/fhir/Patient?_count=5",
-          "host": ["{{base_url}}"],
-          "path": ["fhir", "Patient"],
-          "query": [{ "key": "_count", "value": "5" }]
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "fhir",
+            "Patient"
+          ],
+          "query": [
+            {
+              "key": "_count",
+              "value": "5"
+            }
+          ]
         }
       }
     },
@@ -49,12 +117,27 @@
       "name": "Search Patient by identifier",
       "request": {
         "method": "GET",
-        "header": [{ "key": "Accept", "value": "application/fhir+json" }],
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/fhir+json"
+          }
+        ],
         "url": {
           "raw": "{{base_url}}/fhir/Patient?identifier={{patient_id}}",
-          "host": ["{{base_url}}"],
-          "path": ["fhir", "Patient"],
-          "query": [{ "key": "identifier", "value": "{{patient_id}}" }]
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "fhir",
+            "Patient"
+          ],
+          "query": [
+            {
+              "key": "identifier",
+              "value": "{{patient_id}}"
+            }
+          ]
         }
       }
     },
@@ -62,11 +145,22 @@
       "name": "Read Patient by id",
       "request": {
         "method": "GET",
-        "header": [{ "key": "Accept", "value": "application/fhir+json" }],
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/fhir+json"
+          }
+        ],
         "url": {
           "raw": "{{base_url}}/fhir/Patient/{{patient_id}}",
-          "host": ["{{base_url}}"],
-          "path": ["fhir", "Patient", "{{patient_id}}"]
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "fhir",
+            "Patient",
+            "{{patient_id}}"
+          ]
         }
       }
     },
@@ -74,12 +168,27 @@
       "name": "Search Encounter by patient",
       "request": {
         "method": "GET",
-        "header": [{ "key": "Accept", "value": "application/fhir+json" }],
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/fhir+json"
+          }
+        ],
         "url": {
           "raw": "{{base_url}}/fhir/Encounter?patient=Patient/{{patient_id}}",
-          "host": ["{{base_url}}"],
-          "path": ["fhir", "Encounter"],
-          "query": [{ "key": "patient", "value": "Patient/{{patient_id}}" }]
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "fhir",
+            "Encounter"
+          ],
+          "query": [
+            {
+              "key": "patient",
+              "value": "Patient/{{patient_id}}"
+            }
+          ]
         }
       }
     },
@@ -87,12 +196,27 @@
       "name": "Search Observation by patient",
       "request": {
         "method": "GET",
-        "header": [{ "key": "Accept", "value": "application/fhir+json" }],
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/fhir+json"
+          }
+        ],
         "url": {
           "raw": "{{base_url}}/fhir/Observation?patient=Patient/{{patient_id}}",
-          "host": ["{{base_url}}"],
-          "path": ["fhir", "Observation"],
-          "query": [{ "key": "patient", "value": "Patient/{{patient_id}}" }]
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "fhir",
+            "Observation"
+          ],
+          "query": [
+            {
+              "key": "patient",
+              "value": "Patient/{{patient_id}}"
+            }
+          ]
         }
       }
     },
@@ -100,12 +224,27 @@
       "name": "Search Practitioner",
       "request": {
         "method": "GET",
-        "header": [{ "key": "Accept", "value": "application/fhir+json" }],
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/fhir+json"
+          }
+        ],
         "url": {
           "raw": "{{base_url}}/fhir/Practitioner?_count=5",
-          "host": ["{{base_url}}"],
-          "path": ["fhir", "Practitioner"],
-          "query": [{ "key": "_count", "value": "5" }]
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "fhir",
+            "Practitioner"
+          ],
+          "query": [
+            {
+              "key": "_count",
+              "value": "5"
+            }
+          ]
         }
       }
     },
@@ -113,12 +252,27 @@
       "name": "Search MedicationRequest by patient",
       "request": {
         "method": "GET",
-        "header": [{ "key": "Accept", "value": "application/fhir+json" }],
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/fhir+json"
+          }
+        ],
         "url": {
           "raw": "{{base_url}}/fhir/MedicationRequest?patient=Patient/{{patient_id}}",
-          "host": ["{{base_url}}"],
-          "path": ["fhir", "MedicationRequest"],
-          "query": [{ "key": "patient", "value": "Patient/{{patient_id}}" }]
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "fhir",
+            "MedicationRequest"
+          ],
+          "query": [
+            {
+              "key": "patient",
+              "value": "Patient/{{patient_id}}"
+            }
+          ]
         }
       }
     },
@@ -126,12 +280,27 @@
       "name": "Search DiagnosticReport by patient",
       "request": {
         "method": "GET",
-        "header": [{ "key": "Accept", "value": "application/fhir+json" }],
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/fhir+json"
+          }
+        ],
         "url": {
           "raw": "{{base_url}}/fhir/DiagnosticReport?patient=Patient/{{patient_id}}",
-          "host": ["{{base_url}}"],
-          "path": ["fhir", "DiagnosticReport"],
-          "query": [{ "key": "patient", "value": "Patient/{{patient_id}}" }]
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "fhir",
+            "DiagnosticReport"
+          ],
+          "query": [
+            {
+              "key": "patient",
+              "value": "Patient/{{patient_id}}"
+            }
+          ]
         }
       }
     },
@@ -139,12 +308,25 @@
       "name": "Negative: no Authorization header",
       "request": {
         "method": "GET",
-        "auth": { "type": "noauth" },
-        "header": [{ "key": "Accept", "value": "application/fhir+json" }],
+        "auth": {
+          "type": "noauth"
+        },
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/fhir+json"
+          }
+        ],
         "url": {
           "raw": "{{base_url}}/fhir/Patient/{{patient_id}}",
-          "host": ["{{base_url}}"],
-          "path": ["fhir", "Patient", "{{patient_id}}"]
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "fhir",
+            "Patient",
+            "{{patient_id}}"
+          ]
         }
       },
       "response": [],
@@ -168,11 +350,21 @@
       "name": "Negative: unsupported resource type",
       "request": {
         "method": "GET",
-        "header": [{ "key": "Accept", "value": "application/fhir+json" }],
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/fhir+json"
+          }
+        ],
         "url": {
           "raw": "{{base_url}}/fhir/MedicationRequest",
-          "host": ["{{base_url}}"],
-          "path": ["fhir", "MedicationRequest"]
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "fhir",
+            "MedicationRequest"
+          ]
         }
       },
       "response": [],
@@ -188,6 +380,193 @@
               "    pm.expect(body.issue[0].code).to.eql('not-supported');",
               "});"
             ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Inbound (we receive)",
+      "item": [
+        {
+          "name": "POST ServiceRequest (hospital referral to the PHC)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/fhir+json"
+              },
+              {
+                "key": "X-Source-Event-Id",
+                "value": "{{$guid}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/fhir/ServiceRequest",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "fhir",
+                "ServiceRequest"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"resourceType\": \"ServiceRequest\",\n  \"id\": \"cce-ref-0001\",\n  \"status\": \"active\",\n  \"intent\": \"order\",\n  \"category\": [\n    {\n      \"coding\": [\n        {\n          \"system\": \"http://snomed.info/sct\",\n          \"code\": \"3457005\"\n        }\n      ]\n    }\n  ],\n  \"subject\": {\n    \"reference\": \"Patient/{{upid}}\"\n  },\n  \"priority\": \"urgent\",\n  \"requester\": {\n    \"display\": \"King Hospital\"\n  },\n  \"authoredOn\": \"2026-12-24T08:00:00Z\",\n  \"occurrencePeriod\": {\n    \"end\": \"2026-12-31\"\n  },\n  \"reasonCode\": [\n    {\n      \"text\": \"Needs follow-up\"\n    }\n  ],\n  \"performer\": [\n    {\n      \"identifier\": {\n        \"value\": \"{{facility}}\"\n      }\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "A downward referral. 201 processed; re-post the same X-Source-Event-Id to read the outcome again."
+          }
+        },
+        {
+          "name": "POST Communication (PHC alert: patient has not booked)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/fhir+json"
+              },
+              {
+                "key": "X-Source-Event-Id",
+                "value": "{{$guid}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/fhir/Communication",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "fhir",
+                "Communication"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"resourceType\": \"Communication\",\n  \"id\": \"cce-comm-0001\",\n  \"status\": \"completed\",\n  \"category\": [\n    {\n      \"coding\": [\n        {\n          \"system\": \"http://openphc.org/fhir/CodeSystem/cce-alert\",\n          \"code\": \"missed-phc-visit\"\n        }\n      ]\n    }\n  ],\n  \"subject\": {\n    \"reference\": \"Patient/{{upid}}\"\n  },\n  \"about\": [\n    {\n      \"reference\": \"ServiceRequest/{{referral_id}}\"\n    }\n  ],\n  \"recipient\": [\n    {\n      \"type\": \"Organization\",\n      \"identifier\": {\n        \"system\": \"http://openphc.org/fhir/facility\",\n        \"value\": \"{{facility}}\"\n      }\n    }\n  ],\n  \"extension\": [\n    {\n      \"url\": \"http://openphc.org/fhir/StructureDefinition/cce-destination\",\n      \"valueString\": \"PHC\"\n    }\n  ],\n  \"sent\": \"2026-12-24T08:00:00Z\",\n  \"payload\": [\n    {\n      \"contentString\": \"Patient has not booked the PHC visit\"\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Alert to the PHC users of the referral. The destination extension value (PHC) is an assumption until CCE confirms. A CommunicationRequest with the same shape is accepted too."
+          }
+        },
+        {
+          "name": "POST Appointment (book the referral visit)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/fhir+json"
+              },
+              {
+                "key": "X-Source-Event-Id",
+                "value": "{{$guid}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/fhir/Appointment",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "fhir",
+                "Appointment"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"resourceType\": \"Appointment\",\n  \"id\": \"sehati-0001\",\n  \"status\": \"proposed\",\n  \"basedOn\": [\n    {\n      \"reference\": \"ServiceRequest/{{referral_id}}\"\n    }\n  ],\n  \"requestedPeriod\": [\n    {\n      \"start\": \"{{booking_day}}T10:30:00Z\"\n    }\n  ],\n  \"participant\": [\n    {\n      \"actor\": {\n        \"reference\": \"Patient/{{upid}}\"\n      },\n      \"status\": \"needs-action\"\n    },\n    {\n      \"actor\": {\n        \"reference\": \"Location/{{facility}}\"\n      },\n      \"status\": \"needs-action\"\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Books the earliest free slot on booking_day (tomorrow to 14 days ahead) at the facility for the referral. basedOn is the referral external id or name. Refusal codes: no_slot, referral_closed, already_booked, wrong_patient, facility_not_found, date_out_of_window, sharing_not_consented, no_referral, bad_request. Patient must have sharing Yes."
+          }
+        },
+        {
+          "name": "POST re-post a settled event id (read the outcome)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/fhir+json"
+              },
+              {
+                "key": "X-Source-Event-Id",
+                "value": "<paste the id you sent before>"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/fhir/Appointment",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "fhir",
+                "Appointment"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"resourceType\": \"Appointment\",\n  \"id\": \"sehati-0001\",\n  \"status\": \"proposed\",\n  \"basedOn\": [\n    {\n      \"reference\": \"ServiceRequest/{{referral_id}}\"\n    }\n  ],\n  \"requestedPeriod\": [\n    {\n      \"start\": \"{{booking_day}}T10:30:00Z\"\n    }\n  ],\n  \"participant\": [\n    {\n      \"actor\": {\n        \"reference\": \"Patient/{{upid}}\"\n      },\n      \"status\": \"needs-action\"\n    },\n    {\n      \"actor\": {\n        \"reference\": \"Location/{{facility}}\"\n      },\n      \"status\": \"needs-action\"\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Same id again: answers with the stored outcome and books nothing."
+          }
+        },
+        {
+          "name": "Negative: no Authorization header",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/fhir+json"
+              },
+              {
+                "key": "X-Source-Event-Id",
+                "value": "{{$guid}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/fhir/Appointment",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "fhir",
+                "Appointment"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"resourceType\": \"Appointment\",\n  \"id\": \"sehati-0001\",\n  \"status\": \"proposed\",\n  \"basedOn\": [\n    {\n      \"reference\": \"ServiceRequest/{{referral_id}}\"\n    }\n  ],\n  \"requestedPeriod\": [\n    {\n      \"start\": \"{{booking_day}}T10:30:00Z\"\n    }\n  ],\n  \"participant\": [\n    {\n      \"actor\": {\n        \"reference\": \"Patient/{{upid}}\"\n      },\n      \"status\": \"needs-action\"\n    },\n    {\n      \"actor\": {\n        \"reference\": \"Location/{{facility}}\"\n      },\n      \"status\": \"needs-action\"\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
           }
         }
       ]
