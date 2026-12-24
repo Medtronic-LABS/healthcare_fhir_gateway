@@ -5,9 +5,9 @@ at creation (`triggers`) and again at dispatch (`dispatcher`), where a delivery 
 is Cancelled. The answer may be a string, used as the reason. The gateway knows nothing about the
 purpose -- consent, a programme, test data.
 
-`fhir_sync_journey_type`: callables `fn(doc, resource_type) -> {"system", "code", "display"?} | None`; the first
-coding an app answers is the journey type of that record's event (see `journey_type`). The gateway knows
-nothing about the vocabulary or the stages.
+`fhir_sync_annotate`: callables `fn(doc, resource_type) -> {"tag" | "type" | "category" | "code": [Coding]} | None`;
+the codings every app answers are put on that record's event (see `annotate`). The gateway knows nothing about the
+vocabulary.
 
 `fhir_read_excluded_patients`: callables returning Patient names to keep out of the read API.
 `fhir_read_patient_scope`: callables returning a dict of Patient filters; only patients matching them
@@ -15,6 +15,8 @@ are readable (see `patient_scope`). Reads outside either are answered as not fou
 
 import frappe
 from pypika import Field
+
+from fhir_gateway.sync import annotate
 
 # What `patient_scope` answers when a registered scope could not be evaluated: nothing is readable.
 NOTHING = object()
@@ -29,25 +31,29 @@ def skip_reason(doc):
 	return None
 
 
-def journey_type(doc, resource_type):
-	"""The journey type (a Coding) an app gives the event of `resource_type` built from `doc`, or None.
-	A hook that fails is logged and counts as no answer: a missing type must not lose the clinical event;
-	only a lost transaction (deadlock, lock timeout) is re-raised, as everywhere on the sync path."""
-	for path in frappe.get_hooks("fhir_sync_journey_type") or []:
+def annotations(doc, resource_type):
+	"""Every app's codings for the event of `resource_type` built from `doc`, as `{kind: [Coding, ...]}` (see
+	`annotate`); empty when no app answers. A hook that fails is logged and counts as no answer: a missing code must
+	not lose the clinical event; only a lost transaction (deadlock, lock timeout) is re-raised, as everywhere on the
+	sync path."""
+	merged = {}
+	for path in frappe.get_hooks("fhir_sync_annotate") or []:
 		try:
-			answer = frappe.get_attr(path)(doc, resource_type)
+			answer = frappe.get_attr(path)(doc, resource_type) or {}
+			for kind in annotate.KINDS:
+				codings = answer.get(kind)
+				for coding in codings if isinstance(codings, list) else []:
+					if isinstance(coding, dict) and coding.get("system") and coding.get("code"):
+						merged.setdefault(kind, []).append(coding)
 		except Exception as e:
 			if frappe.db.is_deadlocked(e) or frappe.db.is_timedout(e):
 				raise
 			frappe.log_error(
-				title=f"FHIR journey type hook failed for {doc.doctype}",
+				title=f"FHIR annotate hook failed for {doc.doctype}",
 				reference_doctype=doc.doctype,
 				reference_name=doc.name,
 			)
-			continue
-		if isinstance(answer, dict) and answer.get("system") and answer.get("code"):
-			return answer
-	return None
+	return merged
 
 
 def excluded_patients():
@@ -167,9 +173,6 @@ def is_excluded(doc):
 def has_skip_hooks():
 	return bool(frappe.get_hooks("fhir_sync_should_skip"))
 
-
-def has_journey_hooks():
-	return bool(frappe.get_hooks("fhir_sync_journey_type"))
 
 
 def source_document(source_doctype, source_name):

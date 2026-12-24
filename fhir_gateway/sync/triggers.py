@@ -24,7 +24,7 @@ from fhir_gateway.mappers import (
 	observation,
 	service_request,
 )
-from fhir_gateway.sync import held, journey_type, outbox, patient_identity, policy
+from fhir_gateway.sync import annotate, held, outbox, patient_identity, policy
 
 _SAVEPOINT = "fhir_gateway_sync"
 _ENCOUNTER = "Patient Encounter"
@@ -88,6 +88,11 @@ def hook_builder(doctype):
 
 
 def _events_for(doc, event):
+	if event == "start":  # opt-in (see `on_start`): the Encounter alone, its diagnoses go with the submit
+		if doc.doctype != _ENCOUNTER:
+			return []
+		payload = {**encounter.to_fhir(doc), "status": "in-progress"}
+		return [SyncEvent(encounter.RESOURCE_TYPE, payload, doc.doctype, doc.name, event_key=f"{doc.doctype}/{doc.name}/start")]
 	builtin = _BUILDERS.get(doc.doctype)
 	if builtin:
 		return builtin(doc) if event == "submit" else []
@@ -109,8 +114,8 @@ def _events_for(doc, event):
 
 def build_events(doc, event="submit"):
 	"""The doc's events, each naming its patient the way a destination keys patients (see
-	patient_identity) and carrying the journey type an app gives it (see journey_type). One lookup serves
-	every event: they all belong to this doc's patient."""
+	patient_identity) and carrying the codings apps give it (see annotate). One lookup serves every
+	event: they all belong to this doc's patient."""
 	events = _events_for(doc, event)
 	if not events:
 		return events
@@ -120,14 +125,10 @@ def build_events(doc, event="submit"):
 		e if e.resource_type == "Patient" else e._replace(payload=patient_identity.apply(e.payload, subject))
 		for e in events
 	]
-	return [_typed(doc, e) for e in named] if policy.has_journey_hooks() else named
-
-
-def _typed(doc, event):
-	coding = policy.journey_type(doc, event.resource_type)
-	if not coding:
-		return event
-	return event._replace(payload=journey_type.apply(event.payload, event.resource_type, coding))
+	return [
+		e._replace(payload=annotate.apply(e.payload, e.resource_type, policy.annotations(doc, e.resource_type)))
+		for e in named
+	]
 
 
 def _encounter_of(doc):
@@ -161,6 +162,12 @@ def correlation_id_for(doc):
 
 def on_submit(doc, method=None):
 	_enqueue(doc, "submit")
+
+
+def on_start(doc, method=None):
+	"""Opt-in, for an app's `Patient Encounter.after_insert`: tell the destinations the visit has begun. The
+	submit later sends the same resource as `finished`."""
+	_enqueue(doc, "start")
 
 
 def on_update_after_submit(doc, method=None):
