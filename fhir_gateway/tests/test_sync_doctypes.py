@@ -108,6 +108,11 @@ class TestSyncDoctypes(unittest.TestCase):
 		self.assertEqual(doc.max_retry_attempts, 6)
 		self.assertEqual(frappe.get_single("FHIR Sync Settings").retention_days, 30)
 
+	def test_an_episode_of_care_can_be_sent_and_logged(self):
+		for doctype in ("FHIR Sync Destination Resource Type", "FHIR Sync Event"):
+			options = frappe.get_meta(doctype).get_field("resource_type").options.split("\n")
+			self.assertIn("EpisodeOfCare", options, doctype)
+
 	def test_get_resource_types(self):
 		doc = self._destination(resource_types=["Encounter", "Condition"])
 		self.assertEqual(doc.get_resource_types(), {"Encounter", "Condition"})
