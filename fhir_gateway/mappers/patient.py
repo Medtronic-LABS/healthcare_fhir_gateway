@@ -2,7 +2,10 @@
 
 `id` is the UPID (see sync/patient_identity.py), falling back to the Frappe name for a patient with none."""
 
+import re
 from functools import partial
+
+import frappe
 
 from fhir_gateway.mappers._shared import (
 	PATIENT_IDENTIFIER_SYSTEM,
@@ -20,10 +23,15 @@ RESOURCE_TYPE = "Patient"
 # name -> FHIR search param type (declared in the CapabilityStatement; see capability.py)
 SEARCH_PARAMS = {
 	"identifier": "token",
+	"phone": "token",
 	"_lastUpdated": "date",
 }
 
 UPID_FIELD = patient_identity.UPID_FIELD
+# a national mobile number without its country code or leading zero
+_NUMBER_DIGITS = 9
+# more patients than one household shares a number with
+_NUMBER_CANDIDATES = 500
 
 _GENDER_MAP = {
 	"Male": "male",
@@ -94,6 +102,20 @@ def get(resource_id):
 	return get_doc(DOCTYPE, name) if name else None
 
 
+def _on_number(asked):
+	"""Every patient whose mobile or phone ends in the asked number's last digits, however either is written. A
+	number too short to identify someone matches nobody, so the list cannot be walked digit by digit."""
+	tail = re.sub(r"\D", "", asked or "")[-_NUMBER_DIGITS:]
+	if len(tail) < _NUMBER_DIGITS or not tail.strip("0"):
+		return []
+	# the digits in order with anything between them narrows in the database; the exact test is on digits alone
+	pattern = "%" + "%".join(tail) + "%"
+	rows = frappe.get_all(DOCTYPE, or_filters={"mobile": ("like", pattern), "phone": ("like", pattern)},
+		fields=["name", "mobile", "phone"], limit_page_length=_NUMBER_CANDIDATES)
+	return [r.name for r in rows
+		if any(re.sub(r"\D", "", value or "").endswith(tail) for value in (r.mobile, r.phone))]
+
+
 def build_filters(args):
 	"""Translate the subset of query params this resource supports into Frappe `get_list` filters.
 	None means the search matches nothing. Unknown params are ignored rather than erroring -- matches typical lenient FHIR server search
@@ -104,6 +126,13 @@ def build_filters(args):
 		if not name:
 			return None  # matches nothing
 		filters["name"] = name
+	if "phone" in args:
+		names = _on_number(args["phone"])
+		if "name" in filters:
+			names = [n for n in names if n == filters["name"]]
+		if not names:
+			return None
+		filters["name"] = ("in", names)
 	if args.get("_lastUpdated"):
 		filters["modified"] = (">=", fhir_instant_to_site_time(args["_lastUpdated"]))
 	return filters

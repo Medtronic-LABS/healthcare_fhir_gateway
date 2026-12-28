@@ -14,6 +14,7 @@ from fhir_gateway.sync import policy
 from fhir_gateway.mappers import (
 	diagnostic_report,
 	encounter,
+	location,
 	medication_request,
 	observation,
 	patient,
@@ -33,6 +34,7 @@ SUPPORTED_RESOURCES = {
 	practitioner.RESOURCE_TYPE: practitioner,
 	medication_request.RESOURCE_TYPE: medication_request,
 	diagnostic_report.RESOURCE_TYPE: diagnostic_report,
+	location.RESOURCE_TYPE: location,
 }
 
 

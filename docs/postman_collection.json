@@ -27,7 +27,7 @@
   "variable": [
     {
       "key": "base_url",
-      "value": "http://frappehealth.localhost:8081"
+      "value": "https://spice-next-facility-dev.labsplatform.com"
     },
     {
       "key": "api_key",
@@ -56,6 +56,10 @@
     },
     {
       "key": "booking_day",
+      "value": ""
+    },
+    {
+      "key": "phone",
       "value": ""
     }
   ],
@@ -139,6 +143,118 @@
             }
           ]
         }
+      }
+    },
+    {
+      "name": "Search Patient by phone",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/fhir+json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/fhir/Patient?phone={{phone}}",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "fhir",
+            "Patient"
+          ],
+          "query": [
+            {
+              "key": "phone",
+              "value": "{{phone}}"
+            }
+          ]
+        },
+        "description": "Every patient whose mobile or phone is this number, as a Bundle. The last 9 digits are compared, so 0550100101 and +966550100101 are the same; in a URL write + as %2B or leave it out. Fewer than 9 digits matches nobody. Only patients who agreed to share are returned."
+      }
+    },
+    {
+      "name": "List facilities",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/fhir+json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/fhir/Location?_count=50",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "fhir",
+            "Location"
+          ],
+          "query": [
+            {
+              "key": "_count",
+              "value": "50"
+            }
+          ]
+        },
+        "description": "The health facilities. Location.id is the id an Appointment uses (Location/<id>)."
+      }
+    },
+    {
+      "name": "Search facility by name",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/fhir+json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/fhir/Location?name={{facility}}",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "fhir",
+            "Location"
+          ],
+          "query": [
+            {
+              "key": "name",
+              "value": "{{facility}}"
+            }
+          ]
+        },
+        "description": "Facilities whose name contains the text."
+      }
+    },
+    {
+      "name": "Read facility",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/fhir+json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/fhir/Location/{{facility}}",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "fhir",
+            "Location",
+            "{{facility}}"
+          ],
+          "query": []
+        },
+        "description": "One facility by its id."
       }
     },
     {

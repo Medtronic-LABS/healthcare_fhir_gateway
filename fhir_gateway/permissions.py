@@ -22,6 +22,7 @@ READ_ONLY_DOCTYPES = (
 	"Healthcare Practitioner",
 	"Medication Request",
 	"Diagnostic Report",
+	"Company",  # served as Location
 )
 
 
