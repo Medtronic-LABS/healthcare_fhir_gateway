@@ -68,16 +68,23 @@ class TestPhoneSearch(ReadCase):
 
 
 class TestLocations(ReadCase):
+	def setUp(self):
+		super().setUp()
+		self.name = f"Location Test {uuid.uuid4().hex[:8]}"
+		# written directly: a site fresh from install has no company, and creating one in full needs the setup
+		# wizard's records; the mapper only reads the row
+		facility = {"doctype": "Company", "name": self.name, "company_name": self.name, "abbr": self.name[-8:]}
+		if frappe.get_meta("Company").has_field("facility_type"):
+			facility["facility_type"] = "PHC"
+		frappe.get_doc(facility).db_insert()
+		self.addCleanup(frappe.db.commit)
+		self.addCleanup(frappe.db.delete, "Company", {"name": self.name})
+
 	def test_facilities_are_listed_with_the_id_appointments_point_at(self):
-		company = frappe.db.get_value("Company", {}, "name")
-		filters = location.build_filters(frappe._dict())
-		expected = set(frappe.get_all("Company", filters=filters, pluck="name"))
-		self.assertEqual(self.ids(location, _count="100"), set(sorted(expected)[:100]) if len(expected) > 100 else expected)
-		if expected:
-			one = location.to_fhir(location.get(sorted(expected)[0]))
-			self.assertEqual((one["resourceType"], one["id"], one["status"]), ("Location", sorted(expected)[0], "active"))
-			self.assertTrue(one["name"])
-		self.assertIsNotNone(company)
+		self.assertEqual(self.ids(location, name=self.name), {self.name})
+		one = location.to_fhir(location.get(self.name))
+		self.assertEqual((one["resourceType"], one["id"], one["name"], one["status"]),
+			("Location", self.name, self.name, "active"))
 
 	def test_a_name_search_narrows_the_list_and_a_company_that_is_no_facility_is_not_found(self):
 		self.assertEqual(self.ids(location, name="no facility is called this"), set())
