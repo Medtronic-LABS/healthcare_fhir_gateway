@@ -61,6 +61,10 @@
     {
       "key": "phone",
       "value": ""
+    },
+    {
+      "key": "appointment_id",
+      "value": ""
     }
   ],
   "item": [
@@ -705,6 +709,282 @@
             }
           ],
           "body": "{\n  \"resourceType\": \"OperationOutcome\",\n  \"issue\": [\n    {\n      \"severity\": \"error\",\n      \"code\": \"not-found\",\n      \"diagnostics\": \"Patient/01a2acc7-0000-7000-8000-000000000001 not found.\"\n    }\n  ]\n}"
+        }
+      ]
+    },
+    {
+      "name": "Search Appointment by patient",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/fhir+json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/fhir/Appointment?patient=Patient/{{patient_id}}",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "fhir",
+            "Appointment"
+          ],
+          "query": [
+            {
+              "key": "patient",
+              "value": "Patient/{{patient_id}}"
+            }
+          ]
+        },
+        "description": "A patient's appointments, booked by you or at the facility.\n\nParameters: `patient`, `date` (YYYY-MM-DD, with ge, le, gt or lt), `_lastUpdated`.\n\n`status` is booked, checked-in, fulfilled, cancelled or noshow. `participant` names the patient, the facility (`Location/<id>`) and the doctor. `basedOn` is the referral it answers. Only patients who agreed to share are returned."
+      },
+      "response": [
+        {
+          "name": "200 the appointment",
+          "originalRequest": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/fhir+json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/fhir/Appointment?patient=Patient/{{patient_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "fhir",
+                "Appointment"
+              ],
+              "query": [
+                {
+                  "key": "patient",
+                  "value": "Patient/{{patient_id}}"
+                }
+              ]
+            },
+            "description": "A patient's appointments, booked by you or at the facility.\n\nParameters: `patient`, `date` (YYYY-MM-DD, with ge, le, gt or lt), `_lastUpdated`.\n\n`status` is booked, checked-in, fulfilled, cancelled or noshow. `participant` names the patient, the facility (`Location/<id>`) and the doctor. `basedOn` is the referral it answers. Only patients who agreed to share are returned."
+          },
+          "status": "OK",
+          "code": 200,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/fhir+json"
+            }
+          ],
+          "body": "{\n  \"resourceType\": \"Bundle\",\n  \"type\": \"searchset\",\n  \"total\": 1,\n  \"entry\": [\n    {\n      \"resource\": {\n        \"resourceType\": \"Appointment\",\n        \"id\": \"HLC-APP-2026-00001\",\n        \"status\": \"booked\",\n        \"basedOn\": [\n          {\n            \"reference\": \"ServiceRequest/REF-2026-00001\"\n          }\n        ],\n        \"start\": \"2026-12-29T03:30:00Z\",\n        \"end\": \"2026-12-29T03:45:00Z\",\n        \"minutesDuration\": 15,\n        \"participant\": [\n          {\n            \"actor\": {\n              \"reference\": \"Patient/01a2acc7-0000-7000-8000-000000000001\",\n              \"type\": \"Patient\",\n              \"identifier\": {\n                \"type\": {\n                  \"coding\": [\n                    {\n                      \"code\": \"UPID\",\n                      \"display\": \"UPID\"\n                    }\n                  ]\n                },\n                \"value\": \"01a2acc7-0000-7000-8000-000000000001\"\n              }\n            },\n            \"status\": \"accepted\"\n          },\n          {\n            \"actor\": {\n              \"reference\": \"Location/Sample PHC\",\n              \"type\": \"Location\",\n              \"display\": \"Sample PHC\"\n            },\n            \"status\": \"accepted\"\n          },\n          {\n            \"actor\": {\n              \"reference\": \"Practitioner/HLC-PRAC-2026-00001\",\n              \"type\": \"Practitioner\",\n              \"display\": \"Dr Sample Doctor\"\n            },\n            \"status\": \"accepted\"\n          }\n        ],\n        \"meta\": {\n          \"lastUpdated\": \"2026-12-28T04:30:00Z\"\n        }\n      }\n    }\n  ],\n  \"link\": [\n    {\n      \"relation\": \"self\",\n      \"url\": \"https://spice-next-facility-dev.labsplatform.com/fhir/Appointment?patient=Patient/01a2acc7-0000-7000-8000-000000000001&_count=50&_offset=0\"\n    }\n  ]\n}"
+        },
+        {
+          "name": "200 none yet",
+          "originalRequest": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/fhir+json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/fhir/Appointment?patient=Patient/{{patient_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "fhir",
+                "Appointment"
+              ],
+              "query": [
+                {
+                  "key": "patient",
+                  "value": "Patient/{{patient_id}}"
+                }
+              ]
+            },
+            "description": "A patient's appointments, booked by you or at the facility.\n\nParameters: `patient`, `date` (YYYY-MM-DD, with ge, le, gt or lt), `_lastUpdated`.\n\n`status` is booked, checked-in, fulfilled, cancelled or noshow. `participant` names the patient, the facility (`Location/<id>`) and the doctor. `basedOn` is the referral it answers. Only patients who agreed to share are returned."
+          },
+          "status": "OK",
+          "code": 200,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/fhir+json"
+            }
+          ],
+          "body": "{\n  \"resourceType\": \"Bundle\",\n  \"type\": \"searchset\",\n  \"total\": 0,\n  \"entry\": [],\n  \"link\": [\n    {\n      \"relation\": \"self\",\n      \"url\": \"https://spice-next-facility-dev.labsplatform.com/fhir/Appointment?patient=Patient/01a2acc7-0000-7000-8000-000000000001&_count=50&_offset=0\"\n    }\n  ]\n}"
+        }
+      ]
+    },
+    {
+      "name": "Search Appointment by referral",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/fhir+json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/fhir/Appointment?based-on=ServiceRequest/{{referral_id}}",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "fhir",
+            "Appointment"
+          ],
+          "query": [
+            {
+              "key": "based-on",
+              "value": "ServiceRequest/{{referral_id}}"
+            }
+          ]
+        },
+        "description": "What was booked for one referral: use it after `POST /fhir/Appointment` to get the date, time and doctor.\n\n`status` is booked, checked-in, fulfilled, cancelled or noshow. `participant` names the patient, the facility (`Location/<id>`) and the doctor. `basedOn` is the referral it answers. Only patients who agreed to share are returned."
+      },
+      "response": [
+        {
+          "name": "200 the appointment",
+          "originalRequest": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/fhir+json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/fhir/Appointment?based-on=ServiceRequest/{{referral_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "fhir",
+                "Appointment"
+              ],
+              "query": [
+                {
+                  "key": "based-on",
+                  "value": "ServiceRequest/{{referral_id}}"
+                }
+              ]
+            },
+            "description": "What was booked for one referral: use it after `POST /fhir/Appointment` to get the date, time and doctor.\n\n`status` is booked, checked-in, fulfilled, cancelled or noshow. `participant` names the patient, the facility (`Location/<id>`) and the doctor. `basedOn` is the referral it answers. Only patients who agreed to share are returned."
+          },
+          "status": "OK",
+          "code": 200,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/fhir+json"
+            }
+          ],
+          "body": "{\n  \"resourceType\": \"Bundle\",\n  \"type\": \"searchset\",\n  \"total\": 1,\n  \"entry\": [\n    {\n      \"resource\": {\n        \"resourceType\": \"Appointment\",\n        \"id\": \"HLC-APP-2026-00001\",\n        \"status\": \"booked\",\n        \"basedOn\": [\n          {\n            \"reference\": \"ServiceRequest/REF-2026-00001\"\n          }\n        ],\n        \"start\": \"2026-12-29T03:30:00Z\",\n        \"end\": \"2026-12-29T03:45:00Z\",\n        \"minutesDuration\": 15,\n        \"participant\": [\n          {\n            \"actor\": {\n              \"reference\": \"Patient/01a2acc7-0000-7000-8000-000000000001\",\n              \"type\": \"Patient\",\n              \"identifier\": {\n                \"type\": {\n                  \"coding\": [\n                    {\n                      \"code\": \"UPID\",\n                      \"display\": \"UPID\"\n                    }\n                  ]\n                },\n                \"value\": \"01a2acc7-0000-7000-8000-000000000001\"\n              }\n            },\n            \"status\": \"accepted\"\n          },\n          {\n            \"actor\": {\n              \"reference\": \"Location/Sample PHC\",\n              \"type\": \"Location\",\n              \"display\": \"Sample PHC\"\n            },\n            \"status\": \"accepted\"\n          },\n          {\n            \"actor\": {\n              \"reference\": \"Practitioner/HLC-PRAC-2026-00001\",\n              \"type\": \"Practitioner\",\n              \"display\": \"Dr Sample Doctor\"\n            },\n            \"status\": \"accepted\"\n          }\n        ],\n        \"meta\": {\n          \"lastUpdated\": \"2026-12-28T04:30:00Z\"\n        }\n      }\n    }\n  ],\n  \"link\": [\n    {\n      \"relation\": \"self\",\n      \"url\": \"https://spice-next-facility-dev.labsplatform.com/fhir/Appointment?based-on=ServiceRequest/REF-2026-00001&_count=50&_offset=0\"\n    }\n  ]\n}"
+        }
+      ]
+    },
+    {
+      "name": "Read Appointment",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/fhir+json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/fhir/Appointment/{{appointment_id}}",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "fhir",
+            "Appointment",
+            "{{appointment_id}}"
+          ],
+          "query": []
+        },
+        "description": "One appointment by id. 404 when unknown, or the patient has not agreed to share."
+      },
+      "response": [
+        {
+          "name": "200 the appointment",
+          "originalRequest": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/fhir+json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/fhir/Appointment/{{appointment_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "fhir",
+                "Appointment",
+                "{{appointment_id}}"
+              ],
+              "query": []
+            },
+            "description": "One appointment by id. 404 when unknown, or the patient has not agreed to share."
+          },
+          "status": "OK",
+          "code": 200,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/fhir+json"
+            }
+          ],
+          "body": "{\n  \"resourceType\": \"Appointment\",\n  \"id\": \"HLC-APP-2026-00001\",\n  \"status\": \"booked\",\n  \"basedOn\": [\n    {\n      \"reference\": \"ServiceRequest/REF-2026-00001\"\n    }\n  ],\n  \"start\": \"2026-12-29T03:30:00Z\",\n  \"end\": \"2026-12-29T03:45:00Z\",\n  \"minutesDuration\": 15,\n  \"participant\": [\n    {\n      \"actor\": {\n        \"reference\": \"Patient/01a2acc7-0000-7000-8000-000000000001\",\n        \"type\": \"Patient\",\n        \"identifier\": {\n          \"type\": {\n            \"coding\": [\n              {\n                \"code\": \"UPID\",\n                \"display\": \"UPID\"\n              }\n            ]\n          },\n          \"value\": \"01a2acc7-0000-7000-8000-000000000001\"\n        }\n      },\n      \"status\": \"accepted\"\n    },\n    {\n      \"actor\": {\n        \"reference\": \"Location/Sample PHC\",\n        \"type\": \"Location\",\n        \"display\": \"Sample PHC\"\n      },\n      \"status\": \"accepted\"\n    },\n    {\n      \"actor\": {\n        \"reference\": \"Practitioner/HLC-PRAC-2026-00001\",\n        \"type\": \"Practitioner\",\n        \"display\": \"Dr Sample Doctor\"\n      },\n      \"status\": \"accepted\"\n    }\n  ],\n  \"meta\": {\n    \"lastUpdated\": \"2026-12-28T04:30:00Z\"\n  }\n}"
+        },
+        {
+          "name": "404 not found",
+          "originalRequest": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/fhir+json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/fhir/Appointment/{{appointment_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "fhir",
+                "Appointment",
+                "{{appointment_id}}"
+              ],
+              "query": []
+            },
+            "description": "One appointment by id. 404 when unknown, or the patient has not agreed to share."
+          },
+          "status": "Not Found",
+          "code": 404,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/fhir+json"
+            }
+          ],
+          "body": "{\n  \"resourceType\": \"OperationOutcome\",\n  \"issue\": [\n    {\n      \"severity\": \"error\",\n      \"code\": \"not-found\",\n      \"diagnostics\": \"Appointment/HLC-APP-2026-99999 not found.\"\n    }\n  ]\n}"
         }
       ]
     },
