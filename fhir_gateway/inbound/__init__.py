@@ -13,7 +13,12 @@ EVENT = "FHIR Inbound Event"
 RUN = "FHIR Inbound Handler Run"
 SOURCE = "FHIR Inbound Source"
 
+import frappe
+from frappe.utils import cint
+
 INBOUND_ROLE = "FHIR Inbound"
+# the read API's role, which a sender may hold too only while the site lets inbound users read
+READ_ROLE = "FHIR Integration"
 PROCESSOR_ROLE = "FHIR Inbound Processor"
 PROCESSOR_USER = "fhir.inbound.processor@system.local"
 
@@ -42,3 +47,8 @@ class HandlerResult(NamedTuple):
 	doctype: str | None = None
 	name: str | None = None
 	message: str = ""
+
+
+def inbound_users_may_read():
+	"""Off by default: then a sender's key can only post."""
+	return bool(cint(frappe.db.get_single_value("FHIR Sync Settings", "inbound_users_may_read")))

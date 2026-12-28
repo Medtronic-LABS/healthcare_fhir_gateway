@@ -7,6 +7,7 @@
   "retention_days",
   "section_inbound",
   "inbound_enabled",
+  "inbound_users_may_read",
   "inbound_mode",
   "payload_retention_days",
   "inbound_retention_days",
@@ -34,6 +35,13 @@
    "label": "Inbound Enabled",
    "default": "0",
    "description": "Off until the negative authorization tests have passed: POST /fhir/<Type> answers 503 while this is off."
+  },
+  {
+   "default": "0",
+   "fieldname": "inbound_users_may_read",
+   "fieldtype": "Check",
+   "label": "Inbound users may also read",
+   "description": "Lets one API user both post events and read /fhir, so a single key can be shared. That user may then also hold the FHIR Integration role. Off: an inbound key can only post. A leaked key can read every shared patient while this is on."
   },
   {
    "fieldname": "inbound_mode",
@@ -85,7 +93,7 @@
  ],
  "issingle": 1,
  "links": [],
- "modified": "2026-10-29 10:00:00.000000",
+ "modified": "2026-12-28 15:30:00.000000",
  "modified_by": "Administrator",
  "module": "FHIR Gateway",
  "name": "FHIR Sync Settings",
