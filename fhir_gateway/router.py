@@ -12,6 +12,7 @@ from werkzeug.wrappers import Response
 from fhir_gateway import outcome, search
 from fhir_gateway.sync import policy
 from fhir_gateway.mappers import (
+	appointment,
 	diagnostic_report,
 	encounter,
 	location,
@@ -35,6 +36,7 @@ SUPPORTED_RESOURCES = {
 	medication_request.RESOURCE_TYPE: medication_request,
 	diagnostic_report.RESOURCE_TYPE: diagnostic_report,
 	location.RESOURCE_TYPE: location,
+	appointment.RESOURCE_TYPE: appointment,
 }
 
 
