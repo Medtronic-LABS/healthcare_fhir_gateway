@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "FHIR Gateway",
-    "description": "Read API plus the inbound endpoints.\n\nReads: patients are identified by their UPID (Patient.id and every subject reference). Only patients whose sharing decision is Yes are readable; anyone else answers 404/empty.\nInbound: POST /fhir/<ResourceType> with the same token auth, Content-Type application/fhir+json and a unique X-Source-Event-Id. Re-posting the same event id returns the first outcome. In Inline mode the answer is 201 (processed) or 422 (rejected).",
+    "description": "FHIR R4 API of the facility site: reads, and the inbound endpoints CCE and hospitals post to.\n\n## Set up\n1. `base_url`: the site. Default is the dev site.\n2. `api_key` and `api_secret`: a user's Frappe API key. Requests send `Authorization: token <api_key>:<api_secret>`. Keep them out of shared copies of this file.\n3. Reading needs the **FHIR Integration** role. Posting needs a user with only the **FHIR Inbound** role, registered and enabled as an inbound source, and inbound switched on for the site.\n\n## Rules for every read\n- Patients are identified by their UPID: `Patient.id` and every `subject` reference.\n- Only patients whose sharing decision is **Yes** are readable. Anyone else answers 404, or is left out of a search.\n- Searches return a `Bundle` of type `searchset`. Page with `_count` (default 50, at most 200) and `_offset`; follow `link[relation=next]`.\n- Unknown search parameters are ignored, not rejected.\n\n## Errors\nEvery error is an `OperationOutcome`: 400 bad request, 401 no login, 403 not permitted, 404 not found or not supported, 500 internal error.\n\n## Variables\n`patient_id` / `upid`: a patient's UPID. `phone`: a mobile number. `facility`: a facility id (company name). `referral_id`: a referral's id. `booking_day`: a date, YYYY-MM-DD.\n\nThe saved examples use made-up data.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {
@@ -27,7 +27,7 @@
   "variable": [
     {
       "key": "base_url",
-      "value": "http://frappehealth.localhost:8081"
+      "value": "https://spice-next-facility-dev.labsplatform.com"
     },
     {
       "key": "api_key",
@@ -57,6 +57,10 @@
     {
       "key": "booking_day",
       "value": ""
+    },
+    {
+      "key": "phone",
+      "value": ""
     }
   ],
   "item": [
@@ -82,8 +86,47 @@
             "fhir",
             "metadata"
           ]
+        },
+        "description": "What this server supports: resource types and their search parameters. The only request that needs no login."
+      },
+      "response": [
+        {
+          "name": "200 the server's capabilities",
+          "originalRequest": {
+            "method": "GET",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/fhir+json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/fhir/metadata",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "fhir",
+                "metadata"
+              ]
+            },
+            "description": "What this server supports: resource types and their search parameters. The only request that needs no login."
+          },
+          "status": "OK",
+          "code": 200,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/fhir+json"
+            }
+          ],
+          "body": "{\n  \"resourceType\": \"CapabilityStatement\",\n  \"status\": \"active\",\n  \"date\": \"2026-01-01\",\n  \"kind\": \"instance\",\n  \"software\": {\n    \"name\": \"fhir_gateway\",\n    \"version\": \"0.0.1\"\n  },\n  \"fhirVersion\": \"4.0.1\",\n  \"format\": [\n    \"json\"\n  ],\n  \"rest\": [\n    {\n      \"mode\": \"server\",\n      \"security\": {\n        \"extension\": [\n          {\n            \"url\": \"http://fhir-authorization-extension\",\n            \"valueString\": \"Authorization: token <api_key>:<api_secret> (Frappe API key/secret, see docs/openapi.yaml)\"\n          }\n        ]\n      },\n      \"resource\": [\n        {\n          \"type\": \"Patient\",\n          \"interaction\": [\n            {\n              \"code\": \"read\"\n            },\n            {\n              \"code\": \"search-type\"\n            }\n          ],\n          \"searchParam\": [\n            {\n              \"name\": \"identifier\",\n              \"type\": \"token\"\n            },\n            {\n              \"name\": \"phone\",\n              \"type\": \"token\"\n            },\n            {\n              \"name\": \"_lastUpdated\",\n              \"type\": \"date\"\n            }\n          ]\n        },\n        {\n          \"type\": \"Encounter\",\n          \"interaction\": [\n            {\n              \"code\": \"read\"\n            },\n            {\n              \"code\": \"search-type\"\n            }\n          ],\n          \"searchParam\": [\n            {\n              \"name\": \"patient\",\n              \"type\": \"reference\"\n            },\n            {\n              \"name\": \"subject\",\n              \"type\": \"reference\"\n            },\n            {\n              \"name\": \"_lastUpdated\",\n              \"type\": \"date\"\n            }\n          ]\n        },\n        {\n          \"type\": \"Observation\",\n          \"interaction\": [\n            {\n              \"code\": \"read\"\n            },\n            {\n              \"code\": \"search-type\"\n            }\n          ],\n          \"searchParam\": [\n            {\n              \"name\": \"patient\",\n              \"type\": \"reference\"\n            },\n            {\n              \"name\": \"subject\",\n              \"type\": \"reference\"\n            },\n            {\n              \"name\": \"_lastUpdated\",\n              \"type\": \"date\"\n            }\n          ]\n        },\n        {\n          \"type\": \"Practitioner\",\n          \"interaction\": [\n            {\n              \"code\": \"read\"\n            },\n            {\n              \"code\": \"search-type\"\n            }\n          ],\n          \"searchParam\": [\n            {\n              \"name\": \"_lastUpdated\",\n              \"type\": \"date\"\n            }\n          ]\n        },\n        {\n          \"type\": \"MedicationRequest\",\n          \"interaction\": [\n            {\n              \"code\": \"read\"\n            },\n            {\n              \"code\": \"search-type\"\n            }\n          ],\n          \"searchParam\": [\n            {\n              \"name\": \"patient\",\n              \"type\": \"reference\"\n            },\n            {\n              \"name\": \"subject\",\n              \"type\": \"reference\"\n            },\n            {\n              \"name\": \"_lastUpdated\",\n              \"type\": \"date\"\n            }\n          ]\n        },\n        {\n          \"type\": \"DiagnosticReport\",\n          \"interaction\": [\n            {\n              \"code\": \"read\"\n            },\n            {\n              \"code\": \"search-type\"\n            }\n          ],\n          \"searchParam\": [\n            {\n              \"name\": \"patient\",\n              \"type\": \"reference\"\n            },\n            {\n              \"name\": \"subject\",\n              \"type\": \"reference\"\n            },\n            {\n              \"name\": \"_lastUpdated\",\n              \"type\": \"date\"\n            }\n          ]\n        },\n        {\n          \"type\": \"Location\",\n          \"interaction\": [\n            {\n              \"code\": \"read\"\n            },\n            {\n              \"code\": \"search-type\"\n            }\n          ],\n          \"searchParam\": [\n            {\n              \"name\": \"name\",\n              \"type\": \"string\"\n            }\n          ]\n        }\n      ]\n    }\n  ]\n}"
         }
-      }
+      ]
     },
     {
       "name": "Search Patient",
@@ -110,8 +153,50 @@
               "value": "5"
             }
           ]
+        },
+        "description": "Patients, newest change first.\n\nParameters: `_count`, `_offset`, `_lastUpdated` (changed since this instant)."
+      },
+      "response": [
+        {
+          "name": "200 a page of patients",
+          "originalRequest": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/fhir+json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/fhir/Patient?_count=5",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "fhir",
+                "Patient"
+              ],
+              "query": [
+                {
+                  "key": "_count",
+                  "value": "5"
+                }
+              ]
+            },
+            "description": "Patients, newest change first.\n\nParameters: `_count`, `_offset`, `_lastUpdated` (changed since this instant)."
+          },
+          "status": "OK",
+          "code": 200,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/fhir+json"
+            }
+          ],
+          "body": "{\n  \"resourceType\": \"Bundle\",\n  \"type\": \"searchset\",\n  \"total\": 2,\n  \"entry\": [\n    {\n      \"resource\": {\n        \"resourceType\": \"Patient\",\n        \"id\": \"01a2acc7-0000-7000-8000-000000000001\",\n        \"active\": true,\n        \"identifier\": [\n          {\n            \"type\": {\n              \"coding\": [\n                {\n                  \"code\": \"UPID\",\n                  \"display\": \"UPID\"\n                }\n              ]\n            },\n            \"value\": \"01a2acc7-0000-7000-8000-000000000001\"\n          }\n        ],\n        \"name\": [\n          {\n            \"text\": \"Abdullah Sample\",\n            \"family\": \"Sample\",\n            \"given\": [\n              \"Abdullah\"\n            ]\n          }\n        ],\n        \"gender\": \"male\",\n        \"birthDate\": \"1974-03-12\",\n        \"telecom\": [\n          {\n            \"system\": \"phone\",\n            \"value\": \"+966550100101\"\n          }\n        ],\n        \"meta\": {\n          \"lastUpdated\": \"2026-12-25T05:12:42Z\"\n        }\n      }\n    },\n    {\n      \"resource\": {\n        \"resourceType\": \"Patient\",\n        \"id\": \"01a2acc7-0000-7000-8000-000000000002\",\n        \"active\": true,\n        \"identifier\": [\n          {\n            \"type\": {\n              \"coding\": [\n                {\n                  \"code\": \"UPID\",\n                  \"display\": \"UPID\"\n                }\n              ]\n            },\n            \"value\": \"01a2acc7-0000-7000-8000-000000000002\"\n          }\n        ],\n        \"name\": [\n          {\n            \"text\": \"Noura Sample\",\n            \"family\": \"Sample\",\n            \"given\": [\n              \"Noura\"\n            ]\n          }\n        ],\n        \"gender\": \"female\",\n        \"birthDate\": \"1978-07-04\",\n        \"telecom\": [\n          {\n            \"system\": \"phone\",\n            \"value\": \"0550100101\"\n          }\n        ],\n        \"meta\": {\n          \"lastUpdated\": \"2026-12-25T05:12:42Z\"\n        }\n      }\n    }\n  ],\n  \"link\": [\n    {\n      \"relation\": \"self\",\n      \"url\": \"https://spice-next-facility-dev.labsplatform.com/fhir/Patient?_count=5&_offset=0\"\n    }\n  ]\n}"
         }
-      }
+      ]
     },
     {
       "name": "Search Patient by identifier",
@@ -138,8 +223,396 @@
               "value": "{{patient_id}}"
             }
           ]
+        },
+        "description": "One patient by UPID.\n\nParameter: `identifier`, the UPID. An unknown value returns an empty Bundle."
+      },
+      "response": [
+        {
+          "name": "200 one match",
+          "originalRequest": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/fhir+json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/fhir/Patient?identifier={{patient_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "fhir",
+                "Patient"
+              ],
+              "query": [
+                {
+                  "key": "identifier",
+                  "value": "{{patient_id}}"
+                }
+              ]
+            },
+            "description": "One patient by UPID.\n\nParameter: `identifier`, the UPID. An unknown value returns an empty Bundle."
+          },
+          "status": "OK",
+          "code": 200,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/fhir+json"
+            }
+          ],
+          "body": "{\n  \"resourceType\": \"Bundle\",\n  \"type\": \"searchset\",\n  \"total\": 1,\n  \"entry\": [\n    {\n      \"resource\": {\n        \"resourceType\": \"Patient\",\n        \"id\": \"01a2acc7-0000-7000-8000-000000000001\",\n        \"active\": true,\n        \"identifier\": [\n          {\n            \"type\": {\n              \"coding\": [\n                {\n                  \"code\": \"UPID\",\n                  \"display\": \"UPID\"\n                }\n              ]\n            },\n            \"value\": \"01a2acc7-0000-7000-8000-000000000001\"\n          }\n        ],\n        \"name\": [\n          {\n            \"text\": \"Abdullah Sample\",\n            \"family\": \"Sample\",\n            \"given\": [\n              \"Abdullah\"\n            ]\n          }\n        ],\n        \"gender\": \"male\",\n        \"birthDate\": \"1974-03-12\",\n        \"telecom\": [\n          {\n            \"system\": \"phone\",\n            \"value\": \"+966550100101\"\n          }\n        ],\n        \"meta\": {\n          \"lastUpdated\": \"2026-12-25T05:12:42Z\"\n        }\n      }\n    }\n  ],\n  \"link\": [\n    {\n      \"relation\": \"self\",\n      \"url\": \"https://spice-next-facility-dev.labsplatform.com/fhir/Patient?identifier=01a2acc7-0000-7000-8000-000000000001&_count=50&_offset=0\"\n    }\n  ]\n}"
         }
-      }
+      ]
+    },
+    {
+      "name": "Search Patient by phone",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/fhir+json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/fhir/Patient?phone={{phone}}",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "fhir",
+            "Patient"
+          ],
+          "query": [
+            {
+              "key": "phone",
+              "value": "{{phone}}"
+            }
+          ]
+        },
+        "description": "Every patient whose mobile or phone is this number.\n\nParameter: `phone`. The last 9 digits are compared, so `0550100101` and `+966550100101` are the same. In a URL write `+` as `%2B` or leave it out. Fewer than 9 digits matches nobody.\n\nReturns a Bundle: a family may share one number. Only patients who agreed to share are returned."
+      },
+      "response": [
+        {
+          "name": "200 two patients share the number",
+          "originalRequest": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/fhir+json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/fhir/Patient?phone={{phone}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "fhir",
+                "Patient"
+              ],
+              "query": [
+                {
+                  "key": "phone",
+                  "value": "{{phone}}"
+                }
+              ]
+            },
+            "description": "Every patient whose mobile or phone is this number.\n\nParameter: `phone`. The last 9 digits are compared, so `0550100101` and `+966550100101` are the same. In a URL write `+` as `%2B` or leave it out. Fewer than 9 digits matches nobody.\n\nReturns a Bundle: a family may share one number. Only patients who agreed to share are returned."
+          },
+          "status": "OK",
+          "code": 200,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/fhir+json"
+            }
+          ],
+          "body": "{\n  \"resourceType\": \"Bundle\",\n  \"type\": \"searchset\",\n  \"total\": 2,\n  \"entry\": [\n    {\n      \"resource\": {\n        \"resourceType\": \"Patient\",\n        \"id\": \"01a2acc7-0000-7000-8000-000000000001\",\n        \"active\": true,\n        \"identifier\": [\n          {\n            \"type\": {\n              \"coding\": [\n                {\n                  \"code\": \"UPID\",\n                  \"display\": \"UPID\"\n                }\n              ]\n            },\n            \"value\": \"01a2acc7-0000-7000-8000-000000000001\"\n          }\n        ],\n        \"name\": [\n          {\n            \"text\": \"Abdullah Sample\",\n            \"family\": \"Sample\",\n            \"given\": [\n              \"Abdullah\"\n            ]\n          }\n        ],\n        \"gender\": \"male\",\n        \"birthDate\": \"1974-03-12\",\n        \"telecom\": [\n          {\n            \"system\": \"phone\",\n            \"value\": \"+966550100101\"\n          }\n        ],\n        \"meta\": {\n          \"lastUpdated\": \"2026-12-25T05:12:42Z\"\n        }\n      }\n    },\n    {\n      \"resource\": {\n        \"resourceType\": \"Patient\",\n        \"id\": \"01a2acc7-0000-7000-8000-000000000002\",\n        \"active\": true,\n        \"identifier\": [\n          {\n            \"type\": {\n              \"coding\": [\n                {\n                  \"code\": \"UPID\",\n                  \"display\": \"UPID\"\n                }\n              ]\n            },\n            \"value\": \"01a2acc7-0000-7000-8000-000000000002\"\n          }\n        ],\n        \"name\": [\n          {\n            \"text\": \"Noura Sample\",\n            \"family\": \"Sample\",\n            \"given\": [\n              \"Noura\"\n            ]\n          }\n        ],\n        \"gender\": \"female\",\n        \"birthDate\": \"1978-07-04\",\n        \"telecom\": [\n          {\n            \"system\": \"phone\",\n            \"value\": \"0550100101\"\n          }\n        ],\n        \"meta\": {\n          \"lastUpdated\": \"2026-12-25T05:12:42Z\"\n        }\n      }\n    }\n  ],\n  \"link\": [\n    {\n      \"relation\": \"self\",\n      \"url\": \"https://spice-next-facility-dev.labsplatform.com/fhir/Patient?phone=0550100101&_count=50&_offset=0\"\n    }\n  ]\n}"
+        },
+        {
+          "name": "200 nobody on the number",
+          "originalRequest": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/fhir+json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/fhir/Patient?phone={{phone}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "fhir",
+                "Patient"
+              ],
+              "query": [
+                {
+                  "key": "phone",
+                  "value": "{{phone}}"
+                }
+              ]
+            },
+            "description": "Every patient whose mobile or phone is this number.\n\nParameter: `phone`. The last 9 digits are compared, so `0550100101` and `+966550100101` are the same. In a URL write `+` as `%2B` or leave it out. Fewer than 9 digits matches nobody.\n\nReturns a Bundle: a family may share one number. Only patients who agreed to share are returned."
+          },
+          "status": "OK",
+          "code": 200,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/fhir+json"
+            }
+          ],
+          "body": "{\n  \"resourceType\": \"Bundle\",\n  \"type\": \"searchset\",\n  \"total\": 0,\n  \"entry\": [],\n  \"link\": [\n    {\n      \"relation\": \"self\",\n      \"url\": \"https://spice-next-facility-dev.labsplatform.com/fhir/Patient?phone=0559999999&_count=50&_offset=0\"\n    }\n  ]\n}"
+        }
+      ]
+    },
+    {
+      "name": "List facilities",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/fhir+json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/fhir/Location?_count=50",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "fhir",
+            "Location"
+          ],
+          "query": [
+            {
+              "key": "_count",
+              "value": "50"
+            }
+          ]
+        },
+        "description": "The health facilities, as `Location`.\n\n`Location.id` is the id an Appointment uses (`Location/<id>`). `type` is the facility type, such as PHC or Hospital. Where the site types its facilities, only typed companies are listed.\n\nParameters: `name`, `_count`, `_offset`."
+      },
+      "response": [
+        {
+          "name": "200 the facilities",
+          "originalRequest": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/fhir+json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/fhir/Location?_count=50",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "fhir",
+                "Location"
+              ],
+              "query": [
+                {
+                  "key": "_count",
+                  "value": "50"
+                }
+              ]
+            },
+            "description": "The health facilities, as `Location`.\n\n`Location.id` is the id an Appointment uses (`Location/<id>`). `type` is the facility type, such as PHC or Hospital. Where the site types its facilities, only typed companies are listed.\n\nParameters: `name`, `_count`, `_offset`."
+          },
+          "status": "OK",
+          "code": 200,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/fhir+json"
+            }
+          ],
+          "body": "{\n  \"resourceType\": \"Bundle\",\n  \"type\": \"searchset\",\n  \"total\": 1,\n  \"entry\": [\n    {\n      \"resource\": {\n        \"resourceType\": \"Location\",\n        \"id\": \"Sample PHC\",\n        \"status\": \"active\",\n        \"name\": \"Sample PHC\",\n        \"type\": [\n          {\n            \"text\": \"PHC\"\n          }\n        ],\n        \"telecom\": [\n          {\n            \"system\": \"phone\",\n            \"value\": \"+966110000000\"\n          }\n        ],\n        \"address\": {\n          \"country\": \"Saudi Arabia\"\n        },\n        \"meta\": {\n          \"lastUpdated\": \"2026-12-25T05:12:42Z\"\n        }\n      }\n    }\n  ],\n  \"link\": [\n    {\n      \"relation\": \"self\",\n      \"url\": \"https://spice-next-facility-dev.labsplatform.com/fhir/Location?_count=50&_offset=0\"\n    }\n  ]\n}"
+        }
+      ]
+    },
+    {
+      "name": "Search facility by name",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/fhir+json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/fhir/Location?name={{facility}}",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "fhir",
+            "Location"
+          ],
+          "query": [
+            {
+              "key": "name",
+              "value": "{{facility}}"
+            }
+          ]
+        },
+        "description": "Facilities whose name contains the text.\n\nParameter: `name`."
+      },
+      "response": [
+        {
+          "name": "200 one match",
+          "originalRequest": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/fhir+json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/fhir/Location?name={{facility}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "fhir",
+                "Location"
+              ],
+              "query": [
+                {
+                  "key": "name",
+                  "value": "{{facility}}"
+                }
+              ]
+            },
+            "description": "Facilities whose name contains the text.\n\nParameter: `name`."
+          },
+          "status": "OK",
+          "code": 200,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/fhir+json"
+            }
+          ],
+          "body": "{\n  \"resourceType\": \"Bundle\",\n  \"type\": \"searchset\",\n  \"total\": 1,\n  \"entry\": [\n    {\n      \"resource\": {\n        \"resourceType\": \"Location\",\n        \"id\": \"Sample PHC\",\n        \"status\": \"active\",\n        \"name\": \"Sample PHC\",\n        \"type\": [\n          {\n            \"text\": \"PHC\"\n          }\n        ],\n        \"telecom\": [\n          {\n            \"system\": \"phone\",\n            \"value\": \"+966110000000\"\n          }\n        ],\n        \"address\": {\n          \"country\": \"Saudi Arabia\"\n        },\n        \"meta\": {\n          \"lastUpdated\": \"2026-12-25T05:12:42Z\"\n        }\n      }\n    }\n  ],\n  \"link\": [\n    {\n      \"relation\": \"self\",\n      \"url\": \"https://spice-next-facility-dev.labsplatform.com/fhir/Location?name=Sample&_count=50&_offset=0\"\n    }\n  ]\n}"
+        }
+      ]
+    },
+    {
+      "name": "Read facility",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/fhir+json"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/fhir/Location/{{facility}}",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "fhir",
+            "Location",
+            "{{facility}}"
+          ],
+          "query": []
+        },
+        "description": "One facility by its id. 404 when there is no such facility."
+      },
+      "response": [
+        {
+          "name": "200 the facility",
+          "originalRequest": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/fhir+json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/fhir/Location/{{facility}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "fhir",
+                "Location",
+                "{{facility}}"
+              ],
+              "query": []
+            },
+            "description": "One facility by its id. 404 when there is no such facility."
+          },
+          "status": "OK",
+          "code": 200,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/fhir+json"
+            }
+          ],
+          "body": "{\n  \"resourceType\": \"Location\",\n  \"id\": \"Sample PHC\",\n  \"status\": \"active\",\n  \"name\": \"Sample PHC\",\n  \"type\": [\n    {\n      \"text\": \"PHC\"\n    }\n  ],\n  \"telecom\": [\n    {\n      \"system\": \"phone\",\n      \"value\": \"+966110000000\"\n    }\n  ],\n  \"address\": {\n    \"country\": \"Saudi Arabia\"\n  },\n  \"meta\": {\n    \"lastUpdated\": \"2026-12-25T05:12:42Z\"\n  }\n}"
+        },
+        {
+          "name": "404 unknown facility",
+          "originalRequest": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/fhir+json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/fhir/Location/{{facility}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "fhir",
+                "Location",
+                "{{facility}}"
+              ],
+              "query": []
+            },
+            "description": "One facility by its id. 404 when there is no such facility."
+          },
+          "status": "Not Found",
+          "code": 404,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/fhir+json"
+            }
+          ],
+          "body": "{\n  \"resourceType\": \"OperationOutcome\",\n  \"issue\": [\n    {\n      \"severity\": \"error\",\n      \"code\": \"not-found\",\n      \"diagnostics\": \"Location/No Such PHC not found.\"\n    }\n  ]\n}"
+        }
+      ]
     },
     {
       "name": "Read Patient by id",
@@ -161,8 +634,79 @@
             "Patient",
             "{{patient_id}}"
           ]
+        },
+        "description": "One patient by UPID. 404 when unknown, or when the patient has not agreed to share."
+      },
+      "response": [
+        {
+          "name": "200 the patient",
+          "originalRequest": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/fhir+json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/fhir/Patient/{{patient_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "fhir",
+                "Patient",
+                "{{patient_id}}"
+              ]
+            },
+            "description": "One patient by UPID. 404 when unknown, or when the patient has not agreed to share."
+          },
+          "status": "OK",
+          "code": 200,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/fhir+json"
+            }
+          ],
+          "body": "{\n  \"resourceType\": \"Patient\",\n  \"id\": \"01a2acc7-0000-7000-8000-000000000001\",\n  \"active\": true,\n  \"identifier\": [\n    {\n      \"type\": {\n        \"coding\": [\n          {\n            \"code\": \"UPID\",\n            \"display\": \"UPID\"\n          }\n        ]\n      },\n      \"value\": \"01a2acc7-0000-7000-8000-000000000001\"\n    }\n  ],\n  \"name\": [\n    {\n      \"text\": \"Abdullah Sample\",\n      \"family\": \"Sample\",\n      \"given\": [\n        \"Abdullah\"\n      ]\n    }\n  ],\n  \"gender\": \"male\",\n  \"birthDate\": \"1974-03-12\",\n  \"telecom\": [\n    {\n      \"system\": \"phone\",\n      \"value\": \"+966550100101\"\n    }\n  ],\n  \"meta\": {\n    \"lastUpdated\": \"2026-12-25T05:12:42Z\"\n  }\n}"
+        },
+        {
+          "name": "404 unknown, or has not agreed to share",
+          "originalRequest": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/fhir+json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/fhir/Patient/{{patient_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "fhir",
+                "Patient",
+                "{{patient_id}}"
+              ]
+            },
+            "description": "One patient by UPID. 404 when unknown, or when the patient has not agreed to share."
+          },
+          "status": "Not Found",
+          "code": 404,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/fhir+json"
+            }
+          ],
+          "body": "{\n  \"resourceType\": \"OperationOutcome\",\n  \"issue\": [\n    {\n      \"severity\": \"error\",\n      \"code\": \"not-found\",\n      \"diagnostics\": \"Patient/01a2acc7-0000-7000-8000-000000000001 not found.\"\n    }\n  ]\n}"
         }
-      }
+      ]
     },
     {
       "name": "Search Encounter by patient",
@@ -189,8 +733,50 @@
               "value": "Patient/{{patient_id}}"
             }
           ]
+        },
+        "description": "A patient's visits.\n\nParameter: `patient=Patient/<UPID>`. `status` is `in-progress`, `finished` or `cancelled`."
+      },
+      "response": [
+        {
+          "name": "200 encounters",
+          "originalRequest": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/fhir+json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/fhir/Encounter?patient=Patient/{{patient_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "fhir",
+                "Encounter"
+              ],
+              "query": [
+                {
+                  "key": "patient",
+                  "value": "Patient/{{patient_id}}"
+                }
+              ]
+            },
+            "description": "A patient's visits.\n\nParameter: `patient=Patient/<UPID>`. `status` is `in-progress`, `finished` or `cancelled`."
+          },
+          "status": "OK",
+          "code": 200,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/fhir+json"
+            }
+          ],
+          "body": "{\n  \"resourceType\": \"Bundle\",\n  \"type\": \"searchset\",\n  \"total\": 1,\n  \"entry\": [\n    {\n      \"resource\": {\n        \"resourceType\": \"Encounter\",\n        \"id\": \"HLC-ENC-2026-00001\",\n        \"status\": \"finished\",\n        \"class\": {\n          \"system\": \"http://terminology.hl7.org/CodeSystem/v3-ActCode\",\n          \"code\": \"AMB\",\n          \"display\": \"ambulatory\"\n        },\n        \"subject\": {\n          \"reference\": \"Patient/01a2acc7-0000-7000-8000-000000000001\",\n          \"type\": \"Patient\",\n          \"identifier\": {\n            \"type\": {\n              \"coding\": [\n                {\n                  \"code\": \"UPID\",\n                  \"display\": \"UPID\"\n                }\n              ]\n            },\n            \"value\": \"01a2acc7-0000-7000-8000-000000000001\"\n          },\n          \"display\": \"Abdullah Sample\"\n        },\n        \"type\": [\n          {\n            \"text\": \"Consultation\"\n          }\n        ],\n        \"participant\": [\n          {\n            \"individual\": {\n              \"reference\": \"Practitioner/HLC-PRAC-2026-00001\",\n              \"display\": \"Dr Sample\"\n            },\n            \"type\": [\n              {\n                \"text\": \"Dr Sample\"\n              }\n            ]\n          }\n        ],\n        \"period\": {\n          \"start\": \"2026-12-26T03:35:00Z\"\n        },\n        \"meta\": {\n          \"lastUpdated\": \"2026-12-25T05:12:42Z\"\n        }\n      }\n    }\n  ],\n  \"link\": [\n    {\n      \"relation\": \"self\",\n      \"url\": \"https://spice-next-facility-dev.labsplatform.com/fhir/Encounter?patient=Patient/01a2acc7-0000-7000-8000-000000000001&_count=50&_offset=0\"\n    }\n  ]\n}"
         }
-      }
+      ]
     },
     {
       "name": "Search Observation by patient",
@@ -217,8 +803,89 @@
               "value": "Patient/{{patient_id}}"
             }
           ]
+        },
+        "description": "A patient's readings: lab observations (such as glucose) and vital signs panels (LOINC 85353-1, one component per reading).\n\nParameter: `patient=Patient/<UPID>`."
+      },
+      "response": [
+        {
+          "name": "200 glucose",
+          "originalRequest": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/fhir+json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/fhir/Observation?patient=Patient/{{patient_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "fhir",
+                "Observation"
+              ],
+              "query": [
+                {
+                  "key": "patient",
+                  "value": "Patient/{{patient_id}}"
+                }
+              ]
+            },
+            "description": "A patient's readings: lab observations (such as glucose) and vital signs panels (LOINC 85353-1, one component per reading).\n\nParameter: `patient=Patient/<UPID>`."
+          },
+          "status": "OK",
+          "code": 200,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/fhir+json"
+            }
+          ],
+          "body": "{\n  \"resourceType\": \"Bundle\",\n  \"type\": \"searchset\",\n  \"total\": 1,\n  \"entry\": [\n    {\n      \"resource\": {\n        \"resourceType\": \"Observation\",\n        \"id\": \"HLC-OBS-2026-00001\",\n        \"status\": \"final\",\n        \"subject\": {\n          \"reference\": \"Patient/01a2acc7-0000-7000-8000-000000000001\",\n          \"type\": \"Patient\",\n          \"identifier\": {\n            \"type\": {\n              \"coding\": [\n                {\n                  \"code\": \"UPID\",\n                  \"display\": \"UPID\"\n                }\n              ]\n            },\n            \"value\": \"01a2acc7-0000-7000-8000-000000000001\"\n          }\n        },\n        \"code\": {\n          \"text\": \"Random Blood Sugar\"\n        },\n        \"category\": [\n          {\n            \"coding\": [\n              {\n                \"system\": \"http://terminology.hl7.org/CodeSystem/observation-category\",\n                \"code\": \"laboratory\"\n              }\n            ]\n          }\n        ],\n        \"effectiveDateTime\": \"2026-12-25T05:12:41Z\",\n        \"valueQuantity\": {\n          \"value\": 210.0,\n          \"unit\": \"mg/dL\",\n          \"system\": \"http://unitsofmeasure.org\",\n          \"code\": \"mg/dL\"\n        },\n        \"encounter\": {\n          \"reference\": \"Encounter/HLC-ENC-2026-00001\"\n        },\n        \"meta\": {\n          \"lastUpdated\": \"2026-12-25T05:12:42Z\"\n        }\n      }\n    }\n  ],\n  \"link\": [\n    {\n      \"relation\": \"self\",\n      \"url\": \"https://spice-next-facility-dev.labsplatform.com/fhir/Observation?patient=Patient/01a2acc7-0000-7000-8000-000000000001&_count=50&_offset=0\"\n    }\n  ]\n}"
+        },
+        {
+          "name": "200 vital signs panel",
+          "originalRequest": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/fhir+json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/fhir/Observation?patient=Patient/{{patient_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "fhir",
+                "Observation"
+              ],
+              "query": [
+                {
+                  "key": "patient",
+                  "value": "Patient/{{patient_id}}"
+                }
+              ]
+            },
+            "description": "A patient's readings: lab observations (such as glucose) and vital signs panels (LOINC 85353-1, one component per reading).\n\nParameter: `patient=Patient/<UPID>`."
+          },
+          "status": "OK",
+          "code": 200,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/fhir+json"
+            }
+          ],
+          "body": "{\n  \"resourceType\": \"Bundle\",\n  \"type\": \"searchset\",\n  \"total\": 1,\n  \"entry\": [\n    {\n      \"resource\": {\n        \"resourceType\": \"Observation\",\n        \"id\": \"HLC-VTS-2026-00001\",\n        \"status\": \"final\",\n        \"category\": [\n          {\n            \"coding\": [\n              {\n                \"system\": \"http://terminology.hl7.org/CodeSystem/observation-category\",\n                \"code\": \"vital-signs\"\n              }\n            ]\n          }\n        ],\n        \"code\": {\n          \"coding\": [\n            {\n              \"system\": \"http://loinc.org\",\n              \"code\": \"85353-1\",\n              \"display\": \"Vital signs panel\"\n            }\n          ]\n        },\n        \"subject\": {\n          \"reference\": \"Patient/01a2acc7-0000-7000-8000-000000000001\",\n          \"type\": \"Patient\",\n          \"identifier\": {\n            \"type\": {\n              \"coding\": [\n                {\n                  \"code\": \"UPID\",\n                  \"display\": \"UPID\"\n                }\n              ]\n            },\n            \"value\": \"01a2acc7-0000-7000-8000-000000000001\"\n          }\n        },\n        \"effectiveDateTime\": \"2026-12-25T05:12:41Z\",\n        \"encounter\": {\n          \"reference\": \"Encounter/HLC-ENC-2026-00001\"\n        },\n        \"component\": [\n          {\n            \"code\": {\n              \"coding\": [\n                {\n                  \"system\": \"http://loinc.org\",\n                  \"code\": \"8867-4\",\n                  \"display\": \"Heart rate\"\n                }\n              ]\n            },\n            \"valueQuantity\": {\n              \"value\": 78.0,\n              \"unit\": \"/min\",\n              \"system\": \"http://unitsofmeasure.org\",\n              \"code\": \"/min\"\n            }\n          },\n          {\n            \"code\": {\n              \"coding\": [\n                {\n                  \"system\": \"http://loinc.org\",\n                  \"code\": \"8480-6\",\n                  \"display\": \"Systolic blood pressure\"\n                }\n              ]\n            },\n            \"valueQuantity\": {\n              \"value\": 134.0,\n              \"unit\": \"mm[Hg]\",\n              \"system\": \"http://unitsofmeasure.org\",\n              \"code\": \"mm[Hg]\"\n            }\n          },\n          {\n            \"code\": {\n              \"coding\": [\n                {\n                  \"system\": \"http://loinc.org\",\n                  \"code\": \"8462-4\",\n                  \"display\": \"Diastolic blood pressure\"\n                }\n              ]\n            },\n            \"valueQuantity\": {\n              \"value\": 86.0,\n              \"unit\": \"mm[Hg]\",\n              \"system\": \"http://unitsofmeasure.org\",\n              \"code\": \"mm[Hg]\"\n            }\n          }\n        ],\n        \"meta\": {\n          \"lastUpdated\": \"2026-12-25T05:12:42Z\"\n        }\n      }\n    }\n  ],\n  \"link\": [\n    {\n      \"relation\": \"self\",\n      \"url\": \"https://spice-next-facility-dev.labsplatform.com/fhir/Observation?patient=Patient/01a2acc7-0000-7000-8000-000000000001&_count=50&_offset=0\"\n    }\n  ]\n}"
         }
-      }
+      ]
     },
     {
       "name": "Search Practitioner",
@@ -245,8 +912,50 @@
               "value": "5"
             }
           ]
+        },
+        "description": "The practitioners.\n\nParameters: `_count`, `_offset`, `_lastUpdated`."
+      },
+      "response": [
+        {
+          "name": "200 practitioners",
+          "originalRequest": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/fhir+json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/fhir/Practitioner?_count=5",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "fhir",
+                "Practitioner"
+              ],
+              "query": [
+                {
+                  "key": "_count",
+                  "value": "5"
+                }
+              ]
+            },
+            "description": "The practitioners.\n\nParameters: `_count`, `_offset`, `_lastUpdated`."
+          },
+          "status": "OK",
+          "code": 200,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/fhir+json"
+            }
+          ],
+          "body": "{\n  \"resourceType\": \"Bundle\",\n  \"type\": \"searchset\",\n  \"total\": 1,\n  \"entry\": [\n    {\n      \"resource\": {\n        \"resourceType\": \"Practitioner\",\n        \"id\": \"HLC-PRAC-2026-00001\",\n        \"active\": true,\n        \"name\": [\n          {\n            \"text\": \"Dr Sample Doctor\",\n            \"family\": \"Doctor\",\n            \"given\": [\n              \"Sample\"\n            ]\n          }\n        ],\n        \"gender\": \"female\",\n        \"telecom\": [\n          {\n            \"system\": \"phone\",\n            \"value\": \"+966550100900\"\n          }\n        ],\n        \"qualification\": [\n          {\n            \"code\": {\n              \"text\": \"General Medicine\"\n            }\n          }\n        ],\n        \"meta\": {\n          \"lastUpdated\": \"2026-12-25T05:12:42Z\"\n        }\n      }\n    }\n  ],\n  \"link\": [\n    {\n      \"relation\": \"self\",\n      \"url\": \"https://spice-next-facility-dev.labsplatform.com/fhir/Practitioner?_count=5&_offset=0\"\n    }\n  ]\n}"
         }
-      }
+      ]
     },
     {
       "name": "Search MedicationRequest by patient",
@@ -273,8 +982,50 @@
               "value": "Patient/{{patient_id}}"
             }
           ]
+        },
+        "description": "A patient's prescriptions.\n\nParameter: `patient=Patient/<UPID>`."
+      },
+      "response": [
+        {
+          "name": "200 prescriptions",
+          "originalRequest": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/fhir+json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/fhir/MedicationRequest?patient=Patient/{{patient_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "fhir",
+                "MedicationRequest"
+              ],
+              "query": [
+                {
+                  "key": "patient",
+                  "value": "Patient/{{patient_id}}"
+                }
+              ]
+            },
+            "description": "A patient's prescriptions.\n\nParameter: `patient=Patient/<UPID>`."
+          },
+          "status": "OK",
+          "code": 200,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/fhir+json"
+            }
+          ],
+          "body": "{\n  \"resourceType\": \"Bundle\",\n  \"type\": \"searchset\",\n  \"total\": 1,\n  \"entry\": [\n    {\n      \"resource\": {\n        \"resourceType\": \"MedicationRequest\",\n        \"id\": \"HMR-2026-00001\",\n        \"status\": \"active\",\n        \"intent\": \"order\",\n        \"subject\": {\n          \"reference\": \"Patient/01a2acc7-0000-7000-8000-000000000001\",\n          \"type\": \"Patient\",\n          \"identifier\": {\n            \"type\": {\n              \"coding\": [\n                {\n                  \"code\": \"UPID\",\n                  \"display\": \"UPID\"\n                }\n              ]\n            },\n            \"value\": \"01a2acc7-0000-7000-8000-000000000001\"\n          }\n        },\n        \"medicationCodeableConcept\": {\n          \"text\": \"Metformin 500 mg\"\n        },\n        \"requester\": {\n          \"reference\": \"Practitioner/HLC-PRAC-2026-00001\"\n        },\n        \"authoredOn\": \"2026-12-26T03:50:00Z\",\n        \"dosageInstruction\": [\n          {\n            \"text\": \"1-0-1\"\n          }\n        ],\n        \"dispenseRequest\": {\n          \"quantity\": {\n            \"value\": 60\n          }\n        },\n        \"encounter\": {\n          \"reference\": \"Encounter/HLC-ENC-2026-00001\"\n        },\n        \"meta\": {\n          \"lastUpdated\": \"2026-12-25T05:12:42Z\"\n        }\n      }\n    }\n  ],\n  \"link\": [\n    {\n      \"relation\": \"self\",\n      \"url\": \"https://spice-next-facility-dev.labsplatform.com/fhir/MedicationRequest?patient=Patient/01a2acc7-0000-7000-8000-000000000001&_count=50&_offset=0\"\n    }\n  ]\n}"
         }
-      }
+      ]
     },
     {
       "name": "Search DiagnosticReport by patient",
@@ -301,8 +1052,50 @@
               "value": "Patient/{{patient_id}}"
             }
           ]
+        },
+        "description": "A patient's diagnostic reports.\n\nParameter: `patient=Patient/<UPID>`."
+      },
+      "response": [
+        {
+          "name": "200 reports",
+          "originalRequest": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/fhir+json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/fhir/DiagnosticReport?patient=Patient/{{patient_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "fhir",
+                "DiagnosticReport"
+              ],
+              "query": [
+                {
+                  "key": "patient",
+                  "value": "Patient/{{patient_id}}"
+                }
+              ]
+            },
+            "description": "A patient's diagnostic reports.\n\nParameter: `patient=Patient/<UPID>`."
+          },
+          "status": "OK",
+          "code": 200,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/fhir+json"
+            }
+          ],
+          "body": "{\n  \"resourceType\": \"Bundle\",\n  \"type\": \"searchset\",\n  \"total\": 1,\n  \"entry\": [\n    {\n      \"resource\": {\n        \"resourceType\": \"DiagnosticReport\",\n        \"id\": \"HLC-DR-2026-00001\",\n        \"status\": \"unknown\",\n        \"code\": {\n          \"text\": \"HLC-DR-2026-00001\"\n        },\n        \"subject\": {\n          \"reference\": \"Patient/01a2acc7-0000-7000-8000-000000000001\",\n          \"type\": \"Patient\",\n          \"identifier\": {\n            \"type\": {\n              \"coding\": [\n                {\n                  \"code\": \"UPID\",\n                  \"display\": \"UPID\"\n                }\n              ]\n            },\n            \"value\": \"01a2acc7-0000-7000-8000-000000000001\"\n          }\n        },\n        \"meta\": {\n          \"lastUpdated\": \"2026-12-25T05:12:42Z\"\n        }\n      }\n    }\n  ],\n  \"link\": [\n    {\n      \"relation\": \"self\",\n      \"url\": \"https://spice-next-facility-dev.labsplatform.com/fhir/DiagnosticReport?patient=Patient/01a2acc7-0000-7000-8000-000000000001&_count=50&_offset=0\"\n    }\n  ]\n}"
         }
-      }
+      ]
     },
     {
       "name": "Negative: no Authorization header",
@@ -327,9 +1120,48 @@
             "Patient",
             "{{patient_id}}"
           ]
-        }
+        },
+        "description": "Shows the answer to a call without a login: 401."
       },
-      "response": [],
+      "response": [
+        {
+          "name": "401 login required",
+          "originalRequest": {
+            "method": "GET",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/fhir+json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/fhir/Patient/{{patient_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "fhir",
+                "Patient",
+                "{{patient_id}}"
+              ]
+            },
+            "description": "Shows the answer to a call without a login: 401."
+          },
+          "status": "Unauthorized",
+          "code": 401,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/fhir+json"
+            }
+          ],
+          "body": "{\n  \"resourceType\": \"OperationOutcome\",\n  \"issue\": [\n    {\n      \"severity\": \"error\",\n      \"code\": \"login\",\n      \"diagnostics\": \"Authentication required.\"\n    }\n  ]\n}"
+        }
+      ],
       "event": [
         {
           "listen": "test",
@@ -365,9 +1197,44 @@
             "fhir",
             "MedicationRequest"
           ]
-        }
+        },
+        "description": "Shows the answer for a resource the read API does not serve."
       },
-      "response": [],
+      "response": [
+        {
+          "name": "404 not supported",
+          "originalRequest": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/fhir+json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/fhir/MedicationRequest",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "fhir",
+                "MedicationRequest"
+              ]
+            },
+            "description": "Shows the answer for a resource the read API does not serve."
+          },
+          "status": "Not Found",
+          "code": 404,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/fhir+json"
+            }
+          ],
+          "body": "{\n  \"resourceType\": \"OperationOutcome\",\n  \"issue\": [\n    {\n      \"severity\": \"error\",\n      \"code\": \"not-supported\",\n      \"diagnostics\": \"Unsupported resource type: MedicationRequest\"\n    }\n  ]\n}"
+        }
+      ],
       "event": [
         {
           "listen": "test",
@@ -420,8 +1287,286 @@
                 }
               }
             },
-            "description": "A downward referral. 201 processed; re-post the same X-Source-Event-Id to read the outcome again."
-          }
+            "description": "A hospital refers a patient down to the PHC. The patient is named by UPID; a referral is opened for the facility.\n\n**Headers:** `Content-Type: application/fhir+json` (or `application/json`); `X-Source-Event-Id`, required, unique per event (1-128 of A-Z a-z 0-9 . _ : -); `X-Correlation-Id` and `X-Facility-Id`, optional.\n\n**Answers:** 201 processed, or 202 received and processed shortly. Re-post the same `X-Source-Event-Id` to read the outcome; it is never applied twice. 4xx explains a rejection in `diagnostics`; 503 means inbound is switched off."
+          },
+          "response": [
+            {
+              "name": "201 processed",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/fhir+json"
+                  },
+                  {
+                    "key": "X-Source-Event-Id",
+                    "value": "{{$guid}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/fhir/ServiceRequest",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "fhir",
+                    "ServiceRequest"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"resourceType\": \"ServiceRequest\",\n  \"id\": \"cce-ref-0001\",\n  \"status\": \"active\",\n  \"intent\": \"order\",\n  \"category\": [\n    {\n      \"coding\": [\n        {\n          \"system\": \"http://snomed.info/sct\",\n          \"code\": \"3457005\"\n        }\n      ]\n    }\n  ],\n  \"subject\": {\n    \"reference\": \"Patient/{{upid}}\"\n  },\n  \"priority\": \"urgent\",\n  \"requester\": {\n    \"display\": \"King Hospital\"\n  },\n  \"authoredOn\": \"2026-12-24T08:00:00Z\",\n  \"occurrencePeriod\": {\n    \"end\": \"2026-12-31\"\n  },\n  \"reasonCode\": [\n    {\n      \"text\": \"Needs follow-up\"\n    }\n  ],\n  \"performer\": [\n    {\n      \"identifier\": {\n        \"value\": \"{{facility}}\"\n      }\n    }\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "description": "A hospital refers a patient down to the PHC. The patient is named by UPID; a referral is opened for the facility.\n\n**Headers:** `Content-Type: application/fhir+json` (or `application/json`); `X-Source-Event-Id`, required, unique per event (1-128 of A-Z a-z 0-9 . _ : -); `X-Correlation-Id` and `X-Facility-Id`, optional.\n\n**Answers:** 201 processed, or 202 received and processed shortly. Re-post the same `X-Source-Event-Id` to read the outcome; it is never applied twice. 4xx explains a rejection in `diagnostics`; 503 means inbound is switched off."
+              },
+              "status": "Created",
+              "code": 201,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/fhir+json"
+                }
+              ],
+              "body": "{\n  \"resourceType\": \"OperationOutcome\",\n  \"issue\": [\n    {\n      \"severity\": \"information\",\n      \"code\": \"informational\",\n      \"diagnostics\": \"Processed.\"\n    }\n  ],\n  \"id\": \"f0e1d2c3-0000-4000-8000-000000000001\"\n}"
+            },
+            {
+              "name": "202 received, processing",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/fhir+json"
+                  },
+                  {
+                    "key": "X-Source-Event-Id",
+                    "value": "{{$guid}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/fhir/ServiceRequest",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "fhir",
+                    "ServiceRequest"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"resourceType\": \"ServiceRequest\",\n  \"id\": \"cce-ref-0001\",\n  \"status\": \"active\",\n  \"intent\": \"order\",\n  \"category\": [\n    {\n      \"coding\": [\n        {\n          \"system\": \"http://snomed.info/sct\",\n          \"code\": \"3457005\"\n        }\n      ]\n    }\n  ],\n  \"subject\": {\n    \"reference\": \"Patient/{{upid}}\"\n  },\n  \"priority\": \"urgent\",\n  \"requester\": {\n    \"display\": \"King Hospital\"\n  },\n  \"authoredOn\": \"2026-12-24T08:00:00Z\",\n  \"occurrencePeriod\": {\n    \"end\": \"2026-12-31\"\n  },\n  \"reasonCode\": [\n    {\n      \"text\": \"Needs follow-up\"\n    }\n  ],\n  \"performer\": [\n    {\n      \"identifier\": {\n        \"value\": \"{{facility}}\"\n      }\n    }\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "description": "A hospital refers a patient down to the PHC. The patient is named by UPID; a referral is opened for the facility.\n\n**Headers:** `Content-Type: application/fhir+json` (or `application/json`); `X-Source-Event-Id`, required, unique per event (1-128 of A-Z a-z 0-9 . _ : -); `X-Correlation-Id` and `X-Facility-Id`, optional.\n\n**Answers:** 201 processed, or 202 received and processed shortly. Re-post the same `X-Source-Event-Id` to read the outcome; it is never applied twice. 4xx explains a rejection in `diagnostics`; 503 means inbound is switched off."
+              },
+              "status": "Accepted",
+              "code": 202,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/fhir+json"
+                }
+              ],
+              "body": "{\n  \"resourceType\": \"OperationOutcome\",\n  \"issue\": [\n    {\n      \"severity\": \"information\",\n      \"code\": \"informational\",\n      \"diagnostics\": \"Received.\"\n    }\n  ],\n  \"id\": \"f0e1d2c3-0000-4000-8000-000000000001\"\n}"
+            },
+            {
+              "name": "400 missing X-Source-Event-Id",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/fhir+json"
+                  },
+                  {
+                    "key": "X-Source-Event-Id",
+                    "value": "{{$guid}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/fhir/ServiceRequest",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "fhir",
+                    "ServiceRequest"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"resourceType\": \"ServiceRequest\",\n  \"id\": \"cce-ref-0001\",\n  \"status\": \"active\",\n  \"intent\": \"order\",\n  \"category\": [\n    {\n      \"coding\": [\n        {\n          \"system\": \"http://snomed.info/sct\",\n          \"code\": \"3457005\"\n        }\n      ]\n    }\n  ],\n  \"subject\": {\n    \"reference\": \"Patient/{{upid}}\"\n  },\n  \"priority\": \"urgent\",\n  \"requester\": {\n    \"display\": \"King Hospital\"\n  },\n  \"authoredOn\": \"2026-12-24T08:00:00Z\",\n  \"occurrencePeriod\": {\n    \"end\": \"2026-12-31\"\n  },\n  \"reasonCode\": [\n    {\n      \"text\": \"Needs follow-up\"\n    }\n  ],\n  \"performer\": [\n    {\n      \"identifier\": {\n        \"value\": \"{{facility}}\"\n      }\n    }\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "description": "A hospital refers a patient down to the PHC. The patient is named by UPID; a referral is opened for the facility.\n\n**Headers:** `Content-Type: application/fhir+json` (or `application/json`); `X-Source-Event-Id`, required, unique per event (1-128 of A-Z a-z 0-9 . _ : -); `X-Correlation-Id` and `X-Facility-Id`, optional.\n\n**Answers:** 201 processed, or 202 received and processed shortly. Re-post the same `X-Source-Event-Id` to read the outcome; it is never applied twice. 4xx explains a rejection in `diagnostics`; 503 means inbound is switched off."
+              },
+              "status": "Bad Request",
+              "code": 400,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/fhir+json"
+                }
+              ],
+              "body": "{\n  \"resourceType\": \"OperationOutcome\",\n  \"issue\": [\n    {\n      \"severity\": \"error\",\n      \"code\": \"invalid\",\n      \"diagnostics\": \"X-Source-Event-Id is required (1-128 of A-Z a-z 0-9 . _ : -).\"\n    }\n  ]\n}"
+            },
+            {
+              "name": "403 sender not enabled",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/fhir+json"
+                  },
+                  {
+                    "key": "X-Source-Event-Id",
+                    "value": "{{$guid}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/fhir/ServiceRequest",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "fhir",
+                    "ServiceRequest"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"resourceType\": \"ServiceRequest\",\n  \"id\": \"cce-ref-0001\",\n  \"status\": \"active\",\n  \"intent\": \"order\",\n  \"category\": [\n    {\n      \"coding\": [\n        {\n          \"system\": \"http://snomed.info/sct\",\n          \"code\": \"3457005\"\n        }\n      ]\n    }\n  ],\n  \"subject\": {\n    \"reference\": \"Patient/{{upid}}\"\n  },\n  \"priority\": \"urgent\",\n  \"requester\": {\n    \"display\": \"King Hospital\"\n  },\n  \"authoredOn\": \"2026-12-24T08:00:00Z\",\n  \"occurrencePeriod\": {\n    \"end\": \"2026-12-31\"\n  },\n  \"reasonCode\": [\n    {\n      \"text\": \"Needs follow-up\"\n    }\n  ],\n  \"performer\": [\n    {\n      \"identifier\": {\n        \"value\": \"{{facility}}\"\n      }\n    }\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "description": "A hospital refers a patient down to the PHC. The patient is named by UPID; a referral is opened for the facility.\n\n**Headers:** `Content-Type: application/fhir+json` (or `application/json`); `X-Source-Event-Id`, required, unique per event (1-128 of A-Z a-z 0-9 . _ : -); `X-Correlation-Id` and `X-Facility-Id`, optional.\n\n**Answers:** 201 processed, or 202 received and processed shortly. Re-post the same `X-Source-Event-Id` to read the outcome; it is never applied twice. 4xx explains a rejection in `diagnostics`; 503 means inbound is switched off."
+              },
+              "status": "Forbidden",
+              "code": 403,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/fhir+json"
+                }
+              ],
+              "body": "{\n  \"resourceType\": \"OperationOutcome\",\n  \"issue\": [\n    {\n      \"severity\": \"error\",\n      \"code\": \"forbidden\",\n      \"diagnostics\": \"This user is not an enabled inbound source.\"\n    }\n  ]\n}"
+            },
+            {
+              "name": "404 patient unknown",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/fhir+json"
+                  },
+                  {
+                    "key": "X-Source-Event-Id",
+                    "value": "{{$guid}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/fhir/ServiceRequest",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "fhir",
+                    "ServiceRequest"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"resourceType\": \"ServiceRequest\",\n  \"id\": \"cce-ref-0001\",\n  \"status\": \"active\",\n  \"intent\": \"order\",\n  \"category\": [\n    {\n      \"coding\": [\n        {\n          \"system\": \"http://snomed.info/sct\",\n          \"code\": \"3457005\"\n        }\n      ]\n    }\n  ],\n  \"subject\": {\n    \"reference\": \"Patient/{{upid}}\"\n  },\n  \"priority\": \"urgent\",\n  \"requester\": {\n    \"display\": \"King Hospital\"\n  },\n  \"authoredOn\": \"2026-12-24T08:00:00Z\",\n  \"occurrencePeriod\": {\n    \"end\": \"2026-12-31\"\n  },\n  \"reasonCode\": [\n    {\n      \"text\": \"Needs follow-up\"\n    }\n  ],\n  \"performer\": [\n    {\n      \"identifier\": {\n        \"value\": \"{{facility}}\"\n      }\n    }\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "description": "A hospital refers a patient down to the PHC. The patient is named by UPID; a referral is opened for the facility.\n\n**Headers:** `Content-Type: application/fhir+json` (or `application/json`); `X-Source-Event-Id`, required, unique per event (1-128 of A-Z a-z 0-9 . _ : -); `X-Correlation-Id` and `X-Facility-Id`, optional.\n\n**Answers:** 201 processed, or 202 received and processed shortly. Re-post the same `X-Source-Event-Id` to read the outcome; it is never applied twice. 4xx explains a rejection in `diagnostics`; 503 means inbound is switched off."
+              },
+              "status": "Not Found",
+              "code": 404,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/fhir+json"
+                }
+              ],
+              "body": "{\n  \"resourceType\": \"OperationOutcome\",\n  \"issue\": [\n    {\n      \"severity\": \"error\",\n      \"code\": \"not-found\",\n      \"diagnostics\": \"The patient is not known here.\"\n    }\n  ],\n  \"id\": \"f0e1d2c3-0000-4000-8000-000000000001\"\n}"
+            },
+            {
+              "name": "503 inbound switched off",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/fhir+json"
+                  },
+                  {
+                    "key": "X-Source-Event-Id",
+                    "value": "{{$guid}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/fhir/ServiceRequest",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "fhir",
+                    "ServiceRequest"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"resourceType\": \"ServiceRequest\",\n  \"id\": \"cce-ref-0001\",\n  \"status\": \"active\",\n  \"intent\": \"order\",\n  \"category\": [\n    {\n      \"coding\": [\n        {\n          \"system\": \"http://snomed.info/sct\",\n          \"code\": \"3457005\"\n        }\n      ]\n    }\n  ],\n  \"subject\": {\n    \"reference\": \"Patient/{{upid}}\"\n  },\n  \"priority\": \"urgent\",\n  \"requester\": {\n    \"display\": \"King Hospital\"\n  },\n  \"authoredOn\": \"2026-12-24T08:00:00Z\",\n  \"occurrencePeriod\": {\n    \"end\": \"2026-12-31\"\n  },\n  \"reasonCode\": [\n    {\n      \"text\": \"Needs follow-up\"\n    }\n  ],\n  \"performer\": [\n    {\n      \"identifier\": {\n        \"value\": \"{{facility}}\"\n      }\n    }\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "description": "A hospital refers a patient down to the PHC. The patient is named by UPID; a referral is opened for the facility.\n\n**Headers:** `Content-Type: application/fhir+json` (or `application/json`); `X-Source-Event-Id`, required, unique per event (1-128 of A-Z a-z 0-9 . _ : -); `X-Correlation-Id` and `X-Facility-Id`, optional.\n\n**Answers:** 201 processed, or 202 received and processed shortly. Re-post the same `X-Source-Event-Id` to read the outcome; it is never applied twice. 4xx explains a rejection in `diagnostics`; 503 means inbound is switched off."
+              },
+              "status": "Service Unavailable",
+              "code": 503,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/fhir+json"
+                }
+              ],
+              "body": "{\n  \"resourceType\": \"OperationOutcome\",\n  \"issue\": [\n    {\n      \"severity\": \"error\",\n      \"code\": \"transient\",\n      \"diagnostics\": \"Inbound is not enabled on this site.\"\n    }\n  ]\n}"
+            }
+          ]
         },
         {
           "name": "POST Communication (PHC alert: patient has not booked)",
@@ -456,8 +1601,600 @@
                 }
               }
             },
-            "description": "Alert to the PHC users of the referral. The destination extension value (PHC) is an assumption until CCE confirms. A CommunicationRequest with the same shape is accepted too."
-          }
+            "description": "An alert for the PHC's staff. It is recorded against the patient's referral and shown to that facility's PHC users. A message addressed to the patient app is skipped.\n\n**Headers:** `Content-Type: application/fhir+json` (or `application/json`); `X-Source-Event-Id`, required, unique per event (1-128 of A-Z a-z 0-9 . _ : -); `X-Correlation-Id` and `X-Facility-Id`, optional.\n\n**Answers:** 201 processed, or 202 received and processed shortly. Re-post the same `X-Source-Event-Id` to read the outcome; it is never applied twice. 4xx explains a rejection in `diagnostics`; 503 means inbound is switched off."
+          },
+          "response": [
+            {
+              "name": "201 processed",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/fhir+json"
+                  },
+                  {
+                    "key": "X-Source-Event-Id",
+                    "value": "{{$guid}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/fhir/Communication",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "fhir",
+                    "Communication"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"resourceType\": \"Communication\",\n  \"id\": \"cce-comm-0001\",\n  \"status\": \"completed\",\n  \"category\": [\n    {\n      \"coding\": [\n        {\n          \"system\": \"http://openphc.org/fhir/CodeSystem/cce-alert\",\n          \"code\": \"missed-phc-visit\"\n        }\n      ]\n    }\n  ],\n  \"subject\": {\n    \"reference\": \"Patient/{{upid}}\"\n  },\n  \"about\": [\n    {\n      \"reference\": \"ServiceRequest/{{referral_id}}\"\n    }\n  ],\n  \"recipient\": [\n    {\n      \"type\": \"Organization\",\n      \"identifier\": {\n        \"system\": \"http://openphc.org/fhir/facility\",\n        \"value\": \"{{facility}}\"\n      }\n    }\n  ],\n  \"extension\": [\n    {\n      \"url\": \"http://openphc.org/fhir/StructureDefinition/cce-destination\",\n      \"valueString\": \"PHC\"\n    }\n  ],\n  \"sent\": \"2026-12-24T08:00:00Z\",\n  \"payload\": [\n    {\n      \"contentString\": \"Patient has not booked the PHC visit\"\n    }\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "description": "An alert for the PHC's staff. It is recorded against the patient's referral and shown to that facility's PHC users. A message addressed to the patient app is skipped.\n\n**Headers:** `Content-Type: application/fhir+json` (or `application/json`); `X-Source-Event-Id`, required, unique per event (1-128 of A-Z a-z 0-9 . _ : -); `X-Correlation-Id` and `X-Facility-Id`, optional.\n\n**Answers:** 201 processed, or 202 received and processed shortly. Re-post the same `X-Source-Event-Id` to read the outcome; it is never applied twice. 4xx explains a rejection in `diagnostics`; 503 means inbound is switched off."
+              },
+              "status": "Created",
+              "code": 201,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/fhir+json"
+                }
+              ],
+              "body": "{\n  \"resourceType\": \"OperationOutcome\",\n  \"issue\": [\n    {\n      \"severity\": \"information\",\n      \"code\": \"informational\",\n      \"diagnostics\": \"Processed.\"\n    }\n  ],\n  \"id\": \"f0e1d2c3-0000-4000-8000-000000000001\"\n}"
+            },
+            {
+              "name": "202 received, processing",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/fhir+json"
+                  },
+                  {
+                    "key": "X-Source-Event-Id",
+                    "value": "{{$guid}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/fhir/Communication",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "fhir",
+                    "Communication"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"resourceType\": \"Communication\",\n  \"id\": \"cce-comm-0001\",\n  \"status\": \"completed\",\n  \"category\": [\n    {\n      \"coding\": [\n        {\n          \"system\": \"http://openphc.org/fhir/CodeSystem/cce-alert\",\n          \"code\": \"missed-phc-visit\"\n        }\n      ]\n    }\n  ],\n  \"subject\": {\n    \"reference\": \"Patient/{{upid}}\"\n  },\n  \"about\": [\n    {\n      \"reference\": \"ServiceRequest/{{referral_id}}\"\n    }\n  ],\n  \"recipient\": [\n    {\n      \"type\": \"Organization\",\n      \"identifier\": {\n        \"system\": \"http://openphc.org/fhir/facility\",\n        \"value\": \"{{facility}}\"\n      }\n    }\n  ],\n  \"extension\": [\n    {\n      \"url\": \"http://openphc.org/fhir/StructureDefinition/cce-destination\",\n      \"valueString\": \"PHC\"\n    }\n  ],\n  \"sent\": \"2026-12-24T08:00:00Z\",\n  \"payload\": [\n    {\n      \"contentString\": \"Patient has not booked the PHC visit\"\n    }\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "description": "An alert for the PHC's staff. It is recorded against the patient's referral and shown to that facility's PHC users. A message addressed to the patient app is skipped.\n\n**Headers:** `Content-Type: application/fhir+json` (or `application/json`); `X-Source-Event-Id`, required, unique per event (1-128 of A-Z a-z 0-9 . _ : -); `X-Correlation-Id` and `X-Facility-Id`, optional.\n\n**Answers:** 201 processed, or 202 received and processed shortly. Re-post the same `X-Source-Event-Id` to read the outcome; it is never applied twice. 4xx explains a rejection in `diagnostics`; 503 means inbound is switched off."
+              },
+              "status": "Accepted",
+              "code": 202,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/fhir+json"
+                }
+              ],
+              "body": "{\n  \"resourceType\": \"OperationOutcome\",\n  \"issue\": [\n    {\n      \"severity\": \"information\",\n      \"code\": \"informational\",\n      \"diagnostics\": \"Received.\"\n    }\n  ],\n  \"id\": \"f0e1d2c3-0000-4000-8000-000000000001\"\n}"
+            },
+            {
+              "name": "400 missing X-Source-Event-Id",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/fhir+json"
+                  },
+                  {
+                    "key": "X-Source-Event-Id",
+                    "value": "{{$guid}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/fhir/Communication",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "fhir",
+                    "Communication"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"resourceType\": \"Communication\",\n  \"id\": \"cce-comm-0001\",\n  \"status\": \"completed\",\n  \"category\": [\n    {\n      \"coding\": [\n        {\n          \"system\": \"http://openphc.org/fhir/CodeSystem/cce-alert\",\n          \"code\": \"missed-phc-visit\"\n        }\n      ]\n    }\n  ],\n  \"subject\": {\n    \"reference\": \"Patient/{{upid}}\"\n  },\n  \"about\": [\n    {\n      \"reference\": \"ServiceRequest/{{referral_id}}\"\n    }\n  ],\n  \"recipient\": [\n    {\n      \"type\": \"Organization\",\n      \"identifier\": {\n        \"system\": \"http://openphc.org/fhir/facility\",\n        \"value\": \"{{facility}}\"\n      }\n    }\n  ],\n  \"extension\": [\n    {\n      \"url\": \"http://openphc.org/fhir/StructureDefinition/cce-destination\",\n      \"valueString\": \"PHC\"\n    }\n  ],\n  \"sent\": \"2026-12-24T08:00:00Z\",\n  \"payload\": [\n    {\n      \"contentString\": \"Patient has not booked the PHC visit\"\n    }\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "description": "An alert for the PHC's staff. It is recorded against the patient's referral and shown to that facility's PHC users. A message addressed to the patient app is skipped.\n\n**Headers:** `Content-Type: application/fhir+json` (or `application/json`); `X-Source-Event-Id`, required, unique per event (1-128 of A-Z a-z 0-9 . _ : -); `X-Correlation-Id` and `X-Facility-Id`, optional.\n\n**Answers:** 201 processed, or 202 received and processed shortly. Re-post the same `X-Source-Event-Id` to read the outcome; it is never applied twice. 4xx explains a rejection in `diagnostics`; 503 means inbound is switched off."
+              },
+              "status": "Bad Request",
+              "code": 400,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/fhir+json"
+                }
+              ],
+              "body": "{\n  \"resourceType\": \"OperationOutcome\",\n  \"issue\": [\n    {\n      \"severity\": \"error\",\n      \"code\": \"invalid\",\n      \"diagnostics\": \"X-Source-Event-Id is required (1-128 of A-Z a-z 0-9 . _ : -).\"\n    }\n  ]\n}"
+            },
+            {
+              "name": "403 sender not enabled",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/fhir+json"
+                  },
+                  {
+                    "key": "X-Source-Event-Id",
+                    "value": "{{$guid}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/fhir/Communication",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "fhir",
+                    "Communication"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"resourceType\": \"Communication\",\n  \"id\": \"cce-comm-0001\",\n  \"status\": \"completed\",\n  \"category\": [\n    {\n      \"coding\": [\n        {\n          \"system\": \"http://openphc.org/fhir/CodeSystem/cce-alert\",\n          \"code\": \"missed-phc-visit\"\n        }\n      ]\n    }\n  ],\n  \"subject\": {\n    \"reference\": \"Patient/{{upid}}\"\n  },\n  \"about\": [\n    {\n      \"reference\": \"ServiceRequest/{{referral_id}}\"\n    }\n  ],\n  \"recipient\": [\n    {\n      \"type\": \"Organization\",\n      \"identifier\": {\n        \"system\": \"http://openphc.org/fhir/facility\",\n        \"value\": \"{{facility}}\"\n      }\n    }\n  ],\n  \"extension\": [\n    {\n      \"url\": \"http://openphc.org/fhir/StructureDefinition/cce-destination\",\n      \"valueString\": \"PHC\"\n    }\n  ],\n  \"sent\": \"2026-12-24T08:00:00Z\",\n  \"payload\": [\n    {\n      \"contentString\": \"Patient has not booked the PHC visit\"\n    }\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "description": "An alert for the PHC's staff. It is recorded against the patient's referral and shown to that facility's PHC users. A message addressed to the patient app is skipped.\n\n**Headers:** `Content-Type: application/fhir+json` (or `application/json`); `X-Source-Event-Id`, required, unique per event (1-128 of A-Z a-z 0-9 . _ : -); `X-Correlation-Id` and `X-Facility-Id`, optional.\n\n**Answers:** 201 processed, or 202 received and processed shortly. Re-post the same `X-Source-Event-Id` to read the outcome; it is never applied twice. 4xx explains a rejection in `diagnostics`; 503 means inbound is switched off."
+              },
+              "status": "Forbidden",
+              "code": 403,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/fhir+json"
+                }
+              ],
+              "body": "{\n  \"resourceType\": \"OperationOutcome\",\n  \"issue\": [\n    {\n      \"severity\": \"error\",\n      \"code\": \"forbidden\",\n      \"diagnostics\": \"This user is not an enabled inbound source.\"\n    }\n  ]\n}"
+            },
+            {
+              "name": "404 patient unknown",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/fhir+json"
+                  },
+                  {
+                    "key": "X-Source-Event-Id",
+                    "value": "{{$guid}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/fhir/Communication",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "fhir",
+                    "Communication"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"resourceType\": \"Communication\",\n  \"id\": \"cce-comm-0001\",\n  \"status\": \"completed\",\n  \"category\": [\n    {\n      \"coding\": [\n        {\n          \"system\": \"http://openphc.org/fhir/CodeSystem/cce-alert\",\n          \"code\": \"missed-phc-visit\"\n        }\n      ]\n    }\n  ],\n  \"subject\": {\n    \"reference\": \"Patient/{{upid}}\"\n  },\n  \"about\": [\n    {\n      \"reference\": \"ServiceRequest/{{referral_id}}\"\n    }\n  ],\n  \"recipient\": [\n    {\n      \"type\": \"Organization\",\n      \"identifier\": {\n        \"system\": \"http://openphc.org/fhir/facility\",\n        \"value\": \"{{facility}}\"\n      }\n    }\n  ],\n  \"extension\": [\n    {\n      \"url\": \"http://openphc.org/fhir/StructureDefinition/cce-destination\",\n      \"valueString\": \"PHC\"\n    }\n  ],\n  \"sent\": \"2026-12-24T08:00:00Z\",\n  \"payload\": [\n    {\n      \"contentString\": \"Patient has not booked the PHC visit\"\n    }\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "description": "An alert for the PHC's staff. It is recorded against the patient's referral and shown to that facility's PHC users. A message addressed to the patient app is skipped.\n\n**Headers:** `Content-Type: application/fhir+json` (or `application/json`); `X-Source-Event-Id`, required, unique per event (1-128 of A-Z a-z 0-9 . _ : -); `X-Correlation-Id` and `X-Facility-Id`, optional.\n\n**Answers:** 201 processed, or 202 received and processed shortly. Re-post the same `X-Source-Event-Id` to read the outcome; it is never applied twice. 4xx explains a rejection in `diagnostics`; 503 means inbound is switched off."
+              },
+              "status": "Not Found",
+              "code": 404,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/fhir+json"
+                }
+              ],
+              "body": "{\n  \"resourceType\": \"OperationOutcome\",\n  \"issue\": [\n    {\n      \"severity\": \"error\",\n      \"code\": \"not-found\",\n      \"diagnostics\": \"The patient is not known here.\"\n    }\n  ],\n  \"id\": \"f0e1d2c3-0000-4000-8000-000000000001\"\n}"
+            },
+            {
+              "name": "503 inbound switched off",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/fhir+json"
+                  },
+                  {
+                    "key": "X-Source-Event-Id",
+                    "value": "{{$guid}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/fhir/Communication",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "fhir",
+                    "Communication"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"resourceType\": \"Communication\",\n  \"id\": \"cce-comm-0001\",\n  \"status\": \"completed\",\n  \"category\": [\n    {\n      \"coding\": [\n        {\n          \"system\": \"http://openphc.org/fhir/CodeSystem/cce-alert\",\n          \"code\": \"missed-phc-visit\"\n        }\n      ]\n    }\n  ],\n  \"subject\": {\n    \"reference\": \"Patient/{{upid}}\"\n  },\n  \"about\": [\n    {\n      \"reference\": \"ServiceRequest/{{referral_id}}\"\n    }\n  ],\n  \"recipient\": [\n    {\n      \"type\": \"Organization\",\n      \"identifier\": {\n        \"system\": \"http://openphc.org/fhir/facility\",\n        \"value\": \"{{facility}}\"\n      }\n    }\n  ],\n  \"extension\": [\n    {\n      \"url\": \"http://openphc.org/fhir/StructureDefinition/cce-destination\",\n      \"valueString\": \"PHC\"\n    }\n  ],\n  \"sent\": \"2026-12-24T08:00:00Z\",\n  \"payload\": [\n    {\n      \"contentString\": \"Patient has not booked the PHC visit\"\n    }\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "description": "An alert for the PHC's staff. It is recorded against the patient's referral and shown to that facility's PHC users. A message addressed to the patient app is skipped.\n\n**Headers:** `Content-Type: application/fhir+json` (or `application/json`); `X-Source-Event-Id`, required, unique per event (1-128 of A-Z a-z 0-9 . _ : -); `X-Correlation-Id` and `X-Facility-Id`, optional.\n\n**Answers:** 201 processed, or 202 received and processed shortly. Re-post the same `X-Source-Event-Id` to read the outcome; it is never applied twice. 4xx explains a rejection in `diagnostics`; 503 means inbound is switched off."
+              },
+              "status": "Service Unavailable",
+              "code": 503,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/fhir+json"
+                }
+              ],
+              "body": "{\n  \"resourceType\": \"OperationOutcome\",\n  \"issue\": [\n    {\n      \"severity\": \"error\",\n      \"code\": \"transient\",\n      \"diagnostics\": \"Inbound is not enabled on this site.\"\n    }\n  ]\n}"
+            }
+          ]
+        },
+        {
+          "name": "POST Communication (missed PHC visit, as CCE's protocol shapes it)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/fhir+json"
+              },
+              {
+                "key": "X-Source-Event-Id",
+                "value": "{{$guid}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/fhir/Communication",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "fhir",
+                "Communication"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"resourceType\": \"Communication\",\n  \"id\": \"cce-alert-1\",\n  \"status\": \"completed\",\n  \"extension\": [\n    {\n      \"url\": \"http://openphc.org/fhir/StructureDefinition/cce-destination\",\n      \"valueString\": \"ERPNEXT\"\n    }\n  ],\n  \"category\": [\n    {\n      \"coding\": [\n        {\n          \"system\": \"http://terminology.hl7.org/CodeSystem/communication-category\",\n          \"code\": \"alert\"\n        }\n      ]\n    }\n  ],\n  \"subject\": {\n    \"identifier\": {\n      \"system\": \"http://openphc.org/fhir/patient-upid\",\n      \"value\": \"{{upid}}\"\n    }\n  },\n  \"about\": [\n    {\n      \"reference\": \"ServiceRequest/{{referral_id}}\"\n    }\n  ],\n  \"payload\": [\n    {\n      \"contentString\": \"Referred patient has not checked in at the PHC\"\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "A missed PHC visit: destination `ERPNEXT`, category `alert`. It marks the referral Missed. The exact shape is not yet confirmed by CCE.\n\n**Headers:** `Content-Type: application/fhir+json` (or `application/json`); `X-Source-Event-Id`, required, unique per event (1-128 of A-Z a-z 0-9 . _ : -); `X-Correlation-Id` and `X-Facility-Id`, optional.\n\n**Answers:** 201 processed, or 202 received and processed shortly. Re-post the same `X-Source-Event-Id` to read the outcome; it is never applied twice. 4xx explains a rejection in `diagnostics`; 503 means inbound is switched off."
+          },
+          "response": [
+            {
+              "name": "201 processed",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/fhir+json"
+                  },
+                  {
+                    "key": "X-Source-Event-Id",
+                    "value": "{{$guid}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/fhir/Communication",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "fhir",
+                    "Communication"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"resourceType\": \"Communication\",\n  \"id\": \"cce-alert-1\",\n  \"status\": \"completed\",\n  \"extension\": [\n    {\n      \"url\": \"http://openphc.org/fhir/StructureDefinition/cce-destination\",\n      \"valueString\": \"ERPNEXT\"\n    }\n  ],\n  \"category\": [\n    {\n      \"coding\": [\n        {\n          \"system\": \"http://terminology.hl7.org/CodeSystem/communication-category\",\n          \"code\": \"alert\"\n        }\n      ]\n    }\n  ],\n  \"subject\": {\n    \"identifier\": {\n      \"system\": \"http://openphc.org/fhir/patient-upid\",\n      \"value\": \"{{upid}}\"\n    }\n  },\n  \"about\": [\n    {\n      \"reference\": \"ServiceRequest/{{referral_id}}\"\n    }\n  ],\n  \"payload\": [\n    {\n      \"contentString\": \"Referred patient has not checked in at the PHC\"\n    }\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "description": "A missed PHC visit: destination `ERPNEXT`, category `alert`. It marks the referral Missed. The exact shape is not yet confirmed by CCE.\n\n**Headers:** `Content-Type: application/fhir+json` (or `application/json`); `X-Source-Event-Id`, required, unique per event (1-128 of A-Z a-z 0-9 . _ : -); `X-Correlation-Id` and `X-Facility-Id`, optional.\n\n**Answers:** 201 processed, or 202 received and processed shortly. Re-post the same `X-Source-Event-Id` to read the outcome; it is never applied twice. 4xx explains a rejection in `diagnostics`; 503 means inbound is switched off."
+              },
+              "status": "Created",
+              "code": 201,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/fhir+json"
+                }
+              ],
+              "body": "{\n  \"resourceType\": \"OperationOutcome\",\n  \"issue\": [\n    {\n      \"severity\": \"information\",\n      \"code\": \"informational\",\n      \"diagnostics\": \"Processed.\"\n    }\n  ],\n  \"id\": \"f0e1d2c3-0000-4000-8000-000000000001\"\n}"
+            },
+            {
+              "name": "202 received, processing",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/fhir+json"
+                  },
+                  {
+                    "key": "X-Source-Event-Id",
+                    "value": "{{$guid}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/fhir/Communication",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "fhir",
+                    "Communication"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"resourceType\": \"Communication\",\n  \"id\": \"cce-alert-1\",\n  \"status\": \"completed\",\n  \"extension\": [\n    {\n      \"url\": \"http://openphc.org/fhir/StructureDefinition/cce-destination\",\n      \"valueString\": \"ERPNEXT\"\n    }\n  ],\n  \"category\": [\n    {\n      \"coding\": [\n        {\n          \"system\": \"http://terminology.hl7.org/CodeSystem/communication-category\",\n          \"code\": \"alert\"\n        }\n      ]\n    }\n  ],\n  \"subject\": {\n    \"identifier\": {\n      \"system\": \"http://openphc.org/fhir/patient-upid\",\n      \"value\": \"{{upid}}\"\n    }\n  },\n  \"about\": [\n    {\n      \"reference\": \"ServiceRequest/{{referral_id}}\"\n    }\n  ],\n  \"payload\": [\n    {\n      \"contentString\": \"Referred patient has not checked in at the PHC\"\n    }\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "description": "A missed PHC visit: destination `ERPNEXT`, category `alert`. It marks the referral Missed. The exact shape is not yet confirmed by CCE.\n\n**Headers:** `Content-Type: application/fhir+json` (or `application/json`); `X-Source-Event-Id`, required, unique per event (1-128 of A-Z a-z 0-9 . _ : -); `X-Correlation-Id` and `X-Facility-Id`, optional.\n\n**Answers:** 201 processed, or 202 received and processed shortly. Re-post the same `X-Source-Event-Id` to read the outcome; it is never applied twice. 4xx explains a rejection in `diagnostics`; 503 means inbound is switched off."
+              },
+              "status": "Accepted",
+              "code": 202,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/fhir+json"
+                }
+              ],
+              "body": "{\n  \"resourceType\": \"OperationOutcome\",\n  \"issue\": [\n    {\n      \"severity\": \"information\",\n      \"code\": \"informational\",\n      \"diagnostics\": \"Received.\"\n    }\n  ],\n  \"id\": \"f0e1d2c3-0000-4000-8000-000000000001\"\n}"
+            },
+            {
+              "name": "400 missing X-Source-Event-Id",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/fhir+json"
+                  },
+                  {
+                    "key": "X-Source-Event-Id",
+                    "value": "{{$guid}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/fhir/Communication",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "fhir",
+                    "Communication"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"resourceType\": \"Communication\",\n  \"id\": \"cce-alert-1\",\n  \"status\": \"completed\",\n  \"extension\": [\n    {\n      \"url\": \"http://openphc.org/fhir/StructureDefinition/cce-destination\",\n      \"valueString\": \"ERPNEXT\"\n    }\n  ],\n  \"category\": [\n    {\n      \"coding\": [\n        {\n          \"system\": \"http://terminology.hl7.org/CodeSystem/communication-category\",\n          \"code\": \"alert\"\n        }\n      ]\n    }\n  ],\n  \"subject\": {\n    \"identifier\": {\n      \"system\": \"http://openphc.org/fhir/patient-upid\",\n      \"value\": \"{{upid}}\"\n    }\n  },\n  \"about\": [\n    {\n      \"reference\": \"ServiceRequest/{{referral_id}}\"\n    }\n  ],\n  \"payload\": [\n    {\n      \"contentString\": \"Referred patient has not checked in at the PHC\"\n    }\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "description": "A missed PHC visit: destination `ERPNEXT`, category `alert`. It marks the referral Missed. The exact shape is not yet confirmed by CCE.\n\n**Headers:** `Content-Type: application/fhir+json` (or `application/json`); `X-Source-Event-Id`, required, unique per event (1-128 of A-Z a-z 0-9 . _ : -); `X-Correlation-Id` and `X-Facility-Id`, optional.\n\n**Answers:** 201 processed, or 202 received and processed shortly. Re-post the same `X-Source-Event-Id` to read the outcome; it is never applied twice. 4xx explains a rejection in `diagnostics`; 503 means inbound is switched off."
+              },
+              "status": "Bad Request",
+              "code": 400,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/fhir+json"
+                }
+              ],
+              "body": "{\n  \"resourceType\": \"OperationOutcome\",\n  \"issue\": [\n    {\n      \"severity\": \"error\",\n      \"code\": \"invalid\",\n      \"diagnostics\": \"X-Source-Event-Id is required (1-128 of A-Z a-z 0-9 . _ : -).\"\n    }\n  ]\n}"
+            },
+            {
+              "name": "403 sender not enabled",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/fhir+json"
+                  },
+                  {
+                    "key": "X-Source-Event-Id",
+                    "value": "{{$guid}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/fhir/Communication",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "fhir",
+                    "Communication"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"resourceType\": \"Communication\",\n  \"id\": \"cce-alert-1\",\n  \"status\": \"completed\",\n  \"extension\": [\n    {\n      \"url\": \"http://openphc.org/fhir/StructureDefinition/cce-destination\",\n      \"valueString\": \"ERPNEXT\"\n    }\n  ],\n  \"category\": [\n    {\n      \"coding\": [\n        {\n          \"system\": \"http://terminology.hl7.org/CodeSystem/communication-category\",\n          \"code\": \"alert\"\n        }\n      ]\n    }\n  ],\n  \"subject\": {\n    \"identifier\": {\n      \"system\": \"http://openphc.org/fhir/patient-upid\",\n      \"value\": \"{{upid}}\"\n    }\n  },\n  \"about\": [\n    {\n      \"reference\": \"ServiceRequest/{{referral_id}}\"\n    }\n  ],\n  \"payload\": [\n    {\n      \"contentString\": \"Referred patient has not checked in at the PHC\"\n    }\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "description": "A missed PHC visit: destination `ERPNEXT`, category `alert`. It marks the referral Missed. The exact shape is not yet confirmed by CCE.\n\n**Headers:** `Content-Type: application/fhir+json` (or `application/json`); `X-Source-Event-Id`, required, unique per event (1-128 of A-Z a-z 0-9 . _ : -); `X-Correlation-Id` and `X-Facility-Id`, optional.\n\n**Answers:** 201 processed, or 202 received and processed shortly. Re-post the same `X-Source-Event-Id` to read the outcome; it is never applied twice. 4xx explains a rejection in `diagnostics`; 503 means inbound is switched off."
+              },
+              "status": "Forbidden",
+              "code": 403,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/fhir+json"
+                }
+              ],
+              "body": "{\n  \"resourceType\": \"OperationOutcome\",\n  \"issue\": [\n    {\n      \"severity\": \"error\",\n      \"code\": \"forbidden\",\n      \"diagnostics\": \"This user is not an enabled inbound source.\"\n    }\n  ]\n}"
+            },
+            {
+              "name": "404 patient unknown",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/fhir+json"
+                  },
+                  {
+                    "key": "X-Source-Event-Id",
+                    "value": "{{$guid}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/fhir/Communication",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "fhir",
+                    "Communication"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"resourceType\": \"Communication\",\n  \"id\": \"cce-alert-1\",\n  \"status\": \"completed\",\n  \"extension\": [\n    {\n      \"url\": \"http://openphc.org/fhir/StructureDefinition/cce-destination\",\n      \"valueString\": \"ERPNEXT\"\n    }\n  ],\n  \"category\": [\n    {\n      \"coding\": [\n        {\n          \"system\": \"http://terminology.hl7.org/CodeSystem/communication-category\",\n          \"code\": \"alert\"\n        }\n      ]\n    }\n  ],\n  \"subject\": {\n    \"identifier\": {\n      \"system\": \"http://openphc.org/fhir/patient-upid\",\n      \"value\": \"{{upid}}\"\n    }\n  },\n  \"about\": [\n    {\n      \"reference\": \"ServiceRequest/{{referral_id}}\"\n    }\n  ],\n  \"payload\": [\n    {\n      \"contentString\": \"Referred patient has not checked in at the PHC\"\n    }\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "description": "A missed PHC visit: destination `ERPNEXT`, category `alert`. It marks the referral Missed. The exact shape is not yet confirmed by CCE.\n\n**Headers:** `Content-Type: application/fhir+json` (or `application/json`); `X-Source-Event-Id`, required, unique per event (1-128 of A-Z a-z 0-9 . _ : -); `X-Correlation-Id` and `X-Facility-Id`, optional.\n\n**Answers:** 201 processed, or 202 received and processed shortly. Re-post the same `X-Source-Event-Id` to read the outcome; it is never applied twice. 4xx explains a rejection in `diagnostics`; 503 means inbound is switched off."
+              },
+              "status": "Not Found",
+              "code": 404,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/fhir+json"
+                }
+              ],
+              "body": "{\n  \"resourceType\": \"OperationOutcome\",\n  \"issue\": [\n    {\n      \"severity\": \"error\",\n      \"code\": \"not-found\",\n      \"diagnostics\": \"The patient is not known here.\"\n    }\n  ],\n  \"id\": \"f0e1d2c3-0000-4000-8000-000000000001\"\n}"
+            },
+            {
+              "name": "503 inbound switched off",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/fhir+json"
+                  },
+                  {
+                    "key": "X-Source-Event-Id",
+                    "value": "{{$guid}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/fhir/Communication",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "fhir",
+                    "Communication"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"resourceType\": \"Communication\",\n  \"id\": \"cce-alert-1\",\n  \"status\": \"completed\",\n  \"extension\": [\n    {\n      \"url\": \"http://openphc.org/fhir/StructureDefinition/cce-destination\",\n      \"valueString\": \"ERPNEXT\"\n    }\n  ],\n  \"category\": [\n    {\n      \"coding\": [\n        {\n          \"system\": \"http://terminology.hl7.org/CodeSystem/communication-category\",\n          \"code\": \"alert\"\n        }\n      ]\n    }\n  ],\n  \"subject\": {\n    \"identifier\": {\n      \"system\": \"http://openphc.org/fhir/patient-upid\",\n      \"value\": \"{{upid}}\"\n    }\n  },\n  \"about\": [\n    {\n      \"reference\": \"ServiceRequest/{{referral_id}}\"\n    }\n  ],\n  \"payload\": [\n    {\n      \"contentString\": \"Referred patient has not checked in at the PHC\"\n    }\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "description": "A missed PHC visit: destination `ERPNEXT`, category `alert`. It marks the referral Missed. The exact shape is not yet confirmed by CCE.\n\n**Headers:** `Content-Type: application/fhir+json` (or `application/json`); `X-Source-Event-Id`, required, unique per event (1-128 of A-Z a-z 0-9 . _ : -); `X-Correlation-Id` and `X-Facility-Id`, optional.\n\n**Answers:** 201 processed, or 202 received and processed shortly. Re-post the same `X-Source-Event-Id` to read the outcome; it is never applied twice. 4xx explains a rejection in `diagnostics`; 503 means inbound is switched off."
+              },
+              "status": "Service Unavailable",
+              "code": 503,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/fhir+json"
+                }
+              ],
+              "body": "{\n  \"resourceType\": \"OperationOutcome\",\n  \"issue\": [\n    {\n      \"severity\": \"error\",\n      \"code\": \"transient\",\n      \"diagnostics\": \"Inbound is not enabled on this site.\"\n    }\n  ]\n}"
+            }
+          ]
         },
         {
           "name": "POST Appointment (book the referral visit)",
@@ -492,8 +2229,286 @@
                 }
               }
             },
-            "description": "Books the earliest free slot on booking_day (tomorrow to 14 days ahead) at the facility for the referral. basedOn is our referral id (the Outreach Referral name, e.g. REF-2026-00012), the id agreed with CCE. Refusal codes: no_slot, referral_closed, already_booked, wrong_patient, facility_not_found, date_out_of_window, sharing_not_consented, no_referral, bad_request. Patient must have sharing Yes."
-          }
+            "description": "Books the earliest free slot on booking_day (tomorrow to 14 days ahead) at the facility for the referral. basedOn is our referral id (the Outreach Referral name, e.g. REF-2026-00012), the id agreed with CCE. Refusal codes: no_slot, referral_closed, already_booked, wrong_patient, facility_not_found, date_out_of_window, sharing_not_consented, no_referral, bad_request. Patient must have sharing Yes.\n\n**Headers:** `Content-Type: application/fhir+json` (or `application/json`); `X-Source-Event-Id`, required, unique per event (1-128 of A-Z a-z 0-9 . _ : -); `X-Correlation-Id` and `X-Facility-Id`, optional.\n\n**Answers:** 201 processed, or 202 received and processed shortly. Re-post the same `X-Source-Event-Id` to read the outcome; it is never applied twice. 4xx explains a rejection in `diagnostics`; 503 means inbound is switched off."
+          },
+          "response": [
+            {
+              "name": "201 processed",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/fhir+json"
+                  },
+                  {
+                    "key": "X-Source-Event-Id",
+                    "value": "{{$guid}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/fhir/Appointment",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "fhir",
+                    "Appointment"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"resourceType\": \"Appointment\",\n  \"id\": \"sehati-0001\",\n  \"status\": \"proposed\",\n  \"basedOn\": [\n    {\n      \"reference\": \"ServiceRequest/{{referral_id}}\"\n    }\n  ],\n  \"requestedPeriod\": [\n    {\n      \"start\": \"{{booking_day}}T10:30:00Z\"\n    }\n  ],\n  \"participant\": [\n    {\n      \"actor\": {\n        \"reference\": \"Patient/{{upid}}\"\n      },\n      \"status\": \"needs-action\"\n    },\n    {\n      \"actor\": {\n        \"reference\": \"Location/{{facility}}\"\n      },\n      \"status\": \"needs-action\"\n    }\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "description": "Books the earliest free slot on booking_day (tomorrow to 14 days ahead) at the facility for the referral. basedOn is our referral id (the Outreach Referral name, e.g. REF-2026-00012), the id agreed with CCE. Refusal codes: no_slot, referral_closed, already_booked, wrong_patient, facility_not_found, date_out_of_window, sharing_not_consented, no_referral, bad_request. Patient must have sharing Yes.\n\n**Headers:** `Content-Type: application/fhir+json` (or `application/json`); `X-Source-Event-Id`, required, unique per event (1-128 of A-Z a-z 0-9 . _ : -); `X-Correlation-Id` and `X-Facility-Id`, optional.\n\n**Answers:** 201 processed, or 202 received and processed shortly. Re-post the same `X-Source-Event-Id` to read the outcome; it is never applied twice. 4xx explains a rejection in `diagnostics`; 503 means inbound is switched off."
+              },
+              "status": "Created",
+              "code": 201,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/fhir+json"
+                }
+              ],
+              "body": "{\n  \"resourceType\": \"OperationOutcome\",\n  \"issue\": [\n    {\n      \"severity\": \"information\",\n      \"code\": \"informational\",\n      \"diagnostics\": \"Processed.\"\n    }\n  ],\n  \"id\": \"f0e1d2c3-0000-4000-8000-000000000001\"\n}"
+            },
+            {
+              "name": "202 received, processing",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/fhir+json"
+                  },
+                  {
+                    "key": "X-Source-Event-Id",
+                    "value": "{{$guid}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/fhir/Appointment",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "fhir",
+                    "Appointment"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"resourceType\": \"Appointment\",\n  \"id\": \"sehati-0001\",\n  \"status\": \"proposed\",\n  \"basedOn\": [\n    {\n      \"reference\": \"ServiceRequest/{{referral_id}}\"\n    }\n  ],\n  \"requestedPeriod\": [\n    {\n      \"start\": \"{{booking_day}}T10:30:00Z\"\n    }\n  ],\n  \"participant\": [\n    {\n      \"actor\": {\n        \"reference\": \"Patient/{{upid}}\"\n      },\n      \"status\": \"needs-action\"\n    },\n    {\n      \"actor\": {\n        \"reference\": \"Location/{{facility}}\"\n      },\n      \"status\": \"needs-action\"\n    }\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "description": "Books the earliest free slot on booking_day (tomorrow to 14 days ahead) at the facility for the referral. basedOn is our referral id (the Outreach Referral name, e.g. REF-2026-00012), the id agreed with CCE. Refusal codes: no_slot, referral_closed, already_booked, wrong_patient, facility_not_found, date_out_of_window, sharing_not_consented, no_referral, bad_request. Patient must have sharing Yes.\n\n**Headers:** `Content-Type: application/fhir+json` (or `application/json`); `X-Source-Event-Id`, required, unique per event (1-128 of A-Z a-z 0-9 . _ : -); `X-Correlation-Id` and `X-Facility-Id`, optional.\n\n**Answers:** 201 processed, or 202 received and processed shortly. Re-post the same `X-Source-Event-Id` to read the outcome; it is never applied twice. 4xx explains a rejection in `diagnostics`; 503 means inbound is switched off."
+              },
+              "status": "Accepted",
+              "code": 202,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/fhir+json"
+                }
+              ],
+              "body": "{\n  \"resourceType\": \"OperationOutcome\",\n  \"issue\": [\n    {\n      \"severity\": \"information\",\n      \"code\": \"informational\",\n      \"diagnostics\": \"Received.\"\n    }\n  ],\n  \"id\": \"f0e1d2c3-0000-4000-8000-000000000001\"\n}"
+            },
+            {
+              "name": "400 missing X-Source-Event-Id",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/fhir+json"
+                  },
+                  {
+                    "key": "X-Source-Event-Id",
+                    "value": "{{$guid}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/fhir/Appointment",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "fhir",
+                    "Appointment"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"resourceType\": \"Appointment\",\n  \"id\": \"sehati-0001\",\n  \"status\": \"proposed\",\n  \"basedOn\": [\n    {\n      \"reference\": \"ServiceRequest/{{referral_id}}\"\n    }\n  ],\n  \"requestedPeriod\": [\n    {\n      \"start\": \"{{booking_day}}T10:30:00Z\"\n    }\n  ],\n  \"participant\": [\n    {\n      \"actor\": {\n        \"reference\": \"Patient/{{upid}}\"\n      },\n      \"status\": \"needs-action\"\n    },\n    {\n      \"actor\": {\n        \"reference\": \"Location/{{facility}}\"\n      },\n      \"status\": \"needs-action\"\n    }\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "description": "Books the earliest free slot on booking_day (tomorrow to 14 days ahead) at the facility for the referral. basedOn is our referral id (the Outreach Referral name, e.g. REF-2026-00012), the id agreed with CCE. Refusal codes: no_slot, referral_closed, already_booked, wrong_patient, facility_not_found, date_out_of_window, sharing_not_consented, no_referral, bad_request. Patient must have sharing Yes.\n\n**Headers:** `Content-Type: application/fhir+json` (or `application/json`); `X-Source-Event-Id`, required, unique per event (1-128 of A-Z a-z 0-9 . _ : -); `X-Correlation-Id` and `X-Facility-Id`, optional.\n\n**Answers:** 201 processed, or 202 received and processed shortly. Re-post the same `X-Source-Event-Id` to read the outcome; it is never applied twice. 4xx explains a rejection in `diagnostics`; 503 means inbound is switched off."
+              },
+              "status": "Bad Request",
+              "code": 400,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/fhir+json"
+                }
+              ],
+              "body": "{\n  \"resourceType\": \"OperationOutcome\",\n  \"issue\": [\n    {\n      \"severity\": \"error\",\n      \"code\": \"invalid\",\n      \"diagnostics\": \"X-Source-Event-Id is required (1-128 of A-Z a-z 0-9 . _ : -).\"\n    }\n  ]\n}"
+            },
+            {
+              "name": "403 sender not enabled",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/fhir+json"
+                  },
+                  {
+                    "key": "X-Source-Event-Id",
+                    "value": "{{$guid}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/fhir/Appointment",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "fhir",
+                    "Appointment"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"resourceType\": \"Appointment\",\n  \"id\": \"sehati-0001\",\n  \"status\": \"proposed\",\n  \"basedOn\": [\n    {\n      \"reference\": \"ServiceRequest/{{referral_id}}\"\n    }\n  ],\n  \"requestedPeriod\": [\n    {\n      \"start\": \"{{booking_day}}T10:30:00Z\"\n    }\n  ],\n  \"participant\": [\n    {\n      \"actor\": {\n        \"reference\": \"Patient/{{upid}}\"\n      },\n      \"status\": \"needs-action\"\n    },\n    {\n      \"actor\": {\n        \"reference\": \"Location/{{facility}}\"\n      },\n      \"status\": \"needs-action\"\n    }\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "description": "Books the earliest free slot on booking_day (tomorrow to 14 days ahead) at the facility for the referral. basedOn is our referral id (the Outreach Referral name, e.g. REF-2026-00012), the id agreed with CCE. Refusal codes: no_slot, referral_closed, already_booked, wrong_patient, facility_not_found, date_out_of_window, sharing_not_consented, no_referral, bad_request. Patient must have sharing Yes.\n\n**Headers:** `Content-Type: application/fhir+json` (or `application/json`); `X-Source-Event-Id`, required, unique per event (1-128 of A-Z a-z 0-9 . _ : -); `X-Correlation-Id` and `X-Facility-Id`, optional.\n\n**Answers:** 201 processed, or 202 received and processed shortly. Re-post the same `X-Source-Event-Id` to read the outcome; it is never applied twice. 4xx explains a rejection in `diagnostics`; 503 means inbound is switched off."
+              },
+              "status": "Forbidden",
+              "code": 403,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/fhir+json"
+                }
+              ],
+              "body": "{\n  \"resourceType\": \"OperationOutcome\",\n  \"issue\": [\n    {\n      \"severity\": \"error\",\n      \"code\": \"forbidden\",\n      \"diagnostics\": \"This user is not an enabled inbound source.\"\n    }\n  ]\n}"
+            },
+            {
+              "name": "404 patient unknown",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/fhir+json"
+                  },
+                  {
+                    "key": "X-Source-Event-Id",
+                    "value": "{{$guid}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/fhir/Appointment",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "fhir",
+                    "Appointment"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"resourceType\": \"Appointment\",\n  \"id\": \"sehati-0001\",\n  \"status\": \"proposed\",\n  \"basedOn\": [\n    {\n      \"reference\": \"ServiceRequest/{{referral_id}}\"\n    }\n  ],\n  \"requestedPeriod\": [\n    {\n      \"start\": \"{{booking_day}}T10:30:00Z\"\n    }\n  ],\n  \"participant\": [\n    {\n      \"actor\": {\n        \"reference\": \"Patient/{{upid}}\"\n      },\n      \"status\": \"needs-action\"\n    },\n    {\n      \"actor\": {\n        \"reference\": \"Location/{{facility}}\"\n      },\n      \"status\": \"needs-action\"\n    }\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "description": "Books the earliest free slot on booking_day (tomorrow to 14 days ahead) at the facility for the referral. basedOn is our referral id (the Outreach Referral name, e.g. REF-2026-00012), the id agreed with CCE. Refusal codes: no_slot, referral_closed, already_booked, wrong_patient, facility_not_found, date_out_of_window, sharing_not_consented, no_referral, bad_request. Patient must have sharing Yes.\n\n**Headers:** `Content-Type: application/fhir+json` (or `application/json`); `X-Source-Event-Id`, required, unique per event (1-128 of A-Z a-z 0-9 . _ : -); `X-Correlation-Id` and `X-Facility-Id`, optional.\n\n**Answers:** 201 processed, or 202 received and processed shortly. Re-post the same `X-Source-Event-Id` to read the outcome; it is never applied twice. 4xx explains a rejection in `diagnostics`; 503 means inbound is switched off."
+              },
+              "status": "Not Found",
+              "code": 404,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/fhir+json"
+                }
+              ],
+              "body": "{\n  \"resourceType\": \"OperationOutcome\",\n  \"issue\": [\n    {\n      \"severity\": \"error\",\n      \"code\": \"not-found\",\n      \"diagnostics\": \"The patient is not known here.\"\n    }\n  ],\n  \"id\": \"f0e1d2c3-0000-4000-8000-000000000001\"\n}"
+            },
+            {
+              "name": "503 inbound switched off",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/fhir+json"
+                  },
+                  {
+                    "key": "X-Source-Event-Id",
+                    "value": "{{$guid}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/fhir/Appointment",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "fhir",
+                    "Appointment"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"resourceType\": \"Appointment\",\n  \"id\": \"sehati-0001\",\n  \"status\": \"proposed\",\n  \"basedOn\": [\n    {\n      \"reference\": \"ServiceRequest/{{referral_id}}\"\n    }\n  ],\n  \"requestedPeriod\": [\n    {\n      \"start\": \"{{booking_day}}T10:30:00Z\"\n    }\n  ],\n  \"participant\": [\n    {\n      \"actor\": {\n        \"reference\": \"Patient/{{upid}}\"\n      },\n      \"status\": \"needs-action\"\n    },\n    {\n      \"actor\": {\n        \"reference\": \"Location/{{facility}}\"\n      },\n      \"status\": \"needs-action\"\n    }\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "description": "Books the earliest free slot on booking_day (tomorrow to 14 days ahead) at the facility for the referral. basedOn is our referral id (the Outreach Referral name, e.g. REF-2026-00012), the id agreed with CCE. Refusal codes: no_slot, referral_closed, already_booked, wrong_patient, facility_not_found, date_out_of_window, sharing_not_consented, no_referral, bad_request. Patient must have sharing Yes.\n\n**Headers:** `Content-Type: application/fhir+json` (or `application/json`); `X-Source-Event-Id`, required, unique per event (1-128 of A-Z a-z 0-9 . _ : -); `X-Correlation-Id` and `X-Facility-Id`, optional.\n\n**Answers:** 201 processed, or 202 received and processed shortly. Re-post the same `X-Source-Event-Id` to read the outcome; it is never applied twice. 4xx explains a rejection in `diagnostics`; 503 means inbound is switched off."
+              },
+              "status": "Service Unavailable",
+              "code": 503,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/fhir+json"
+                }
+              ],
+              "body": "{\n  \"resourceType\": \"OperationOutcome\",\n  \"issue\": [\n    {\n      \"severity\": \"error\",\n      \"code\": \"transient\",\n      \"diagnostics\": \"Inbound is not enabled on this site.\"\n    }\n  ]\n}"
+            }
+          ]
         },
         {
           "name": "POST re-post a settled event id (read the outcome)",
@@ -528,8 +2543,56 @@
                 }
               }
             },
-            "description": "Same id again: answers with the stored outcome and books nothing."
-          }
+            "description": "Posting an event id again returns what happened to it, and changes nothing."
+          },
+          "response": [
+            {
+              "name": "200 already received",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/fhir+json"
+                  },
+                  {
+                    "key": "X-Source-Event-Id",
+                    "value": "<paste the id you sent before>"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/fhir/Appointment",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "fhir",
+                    "Appointment"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"resourceType\": \"Appointment\",\n  \"id\": \"sehati-0001\",\n  \"status\": \"proposed\",\n  \"basedOn\": [\n    {\n      \"reference\": \"ServiceRequest/{{referral_id}}\"\n    }\n  ],\n  \"requestedPeriod\": [\n    {\n      \"start\": \"{{booking_day}}T10:30:00Z\"\n    }\n  ],\n  \"participant\": [\n    {\n      \"actor\": {\n        \"reference\": \"Patient/{{upid}}\"\n      },\n      \"status\": \"needs-action\"\n    },\n    {\n      \"actor\": {\n        \"reference\": \"Location/{{facility}}\"\n      },\n      \"status\": \"needs-action\"\n    }\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "description": "Posting an event id again returns what happened to it, and changes nothing."
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/fhir+json"
+                }
+              ],
+              "body": "{\n  \"resourceType\": \"OperationOutcome\",\n  \"issue\": [\n    {\n      \"severity\": \"information\",\n      \"code\": \"informational\",\n      \"diagnostics\": \"Already received: Processed.\"\n    }\n  ],\n  \"id\": \"f0e1d2c3-0000-4000-8000-000000000001\"\n}"
+            }
+          ]
         },
         {
           "name": "Negative: no Authorization header",
@@ -566,8 +2629,60 @@
             },
             "auth": {
               "type": "noauth"
+            },
+            "description": "Shows the answer to a call without a login: 401."
+          },
+          "response": [
+            {
+              "name": "401 login required",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/fhir+json"
+                  },
+                  {
+                    "key": "X-Source-Event-Id",
+                    "value": "{{$guid}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/fhir/Appointment",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "fhir",
+                    "Appointment"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"resourceType\": \"Appointment\",\n  \"id\": \"sehati-0001\",\n  \"status\": \"proposed\",\n  \"basedOn\": [\n    {\n      \"reference\": \"ServiceRequest/{{referral_id}}\"\n    }\n  ],\n  \"requestedPeriod\": [\n    {\n      \"start\": \"{{booking_day}}T10:30:00Z\"\n    }\n  ],\n  \"participant\": [\n    {\n      \"actor\": {\n        \"reference\": \"Patient/{{upid}}\"\n      },\n      \"status\": \"needs-action\"\n    },\n    {\n      \"actor\": {\n        \"reference\": \"Location/{{facility}}\"\n      },\n      \"status\": \"needs-action\"\n    }\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "auth": {
+                  "type": "noauth"
+                },
+                "description": "Shows the answer to a call without a login: 401."
+              },
+              "status": "Unauthorized",
+              "code": 401,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/fhir+json"
+                }
+              ],
+              "body": "{\n  \"resourceType\": \"OperationOutcome\",\n  \"issue\": [\n    {\n      \"severity\": \"error\",\n      \"code\": \"login\",\n      \"diagnostics\": \"Authentication required.\"\n    }\n  ]\n}"
             }
-          }
+          ]
         }
       ]
     }
