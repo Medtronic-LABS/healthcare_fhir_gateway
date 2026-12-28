@@ -2,13 +2,14 @@
 # For license information, please see license.txt
 
 """One sender of inbound events (the journey tracker). Its API user may hold no role but FHIR Inbound:
-that role has no DocPerms at all, which is what confines a leaked key to the one endpoint it is for."""
+that role has no DocPerms at all, which is what confines a leaked key to the one endpoint it is for. The one
+exception is opt-in (FHIR Sync Settings, `inbound_users_may_read`): then it may also hold FHIR Integration."""
 
 import frappe
 from frappe import _
 from frappe.model.document import Document
 
-from fhir_gateway.inbound import INBOUND_ROLE
+from fhir_gateway.inbound import INBOUND_ROLE, READ_ROLE, inbound_users_may_read
 
 _IMPLICIT_ROLES = {"All", "Guest", INBOUND_ROLE}
 
@@ -29,7 +30,8 @@ class FHIRInboundSource(Document):
 				frappe.throw(_("User {0} already belongs to source {1}.").format(user, other))
 
 	def _check_user(self, user):
-		extra = set(frappe.get_roles(user)) - _IMPLICIT_ROLES
+		allowed = _IMPLICIT_ROLES | ({READ_ROLE} if inbound_users_may_read() else set())
+		extra = set(frappe.get_roles(user)) - allowed
 		if INBOUND_ROLE not in frappe.get_roles(user):
 			frappe.throw(_("User {0} needs the {1} role.").format(user, INBOUND_ROLE))
 		if extra:
