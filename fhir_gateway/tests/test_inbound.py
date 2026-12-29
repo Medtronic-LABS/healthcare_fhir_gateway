@@ -226,6 +226,60 @@ class TestReceive(InboundCase):
 			self.assertEqual(self.post(raw="[1,2]").status_code, 400)
 		self.assertEqual(self.events(), [])  # nothing parseable and authenticated was stored
 
+	def test_a_source_can_name_another_header_that_carries_its_event_id(self):
+		delivery = {"X-Source-Event-Id": None, "X-CCE-Intelligence-Delivery-Id": str(uuid.uuid4())}
+		body = self.resource()
+		with _hooks(fhir_inbound_handlers=_handlers("ok_handler")):
+			self.assertEqual(self.post(body, headers=delivery).status_code, 400)  # not named by the source
+			frappe.db.set_value(
+				"FHIR Inbound Source", self.source_name, "event_id_header", "X-CCE-Intelligence-Delivery-Id"
+			)
+			accepted = self.post(body, headers=delivery)
+			self.assertIn(accepted.status_code, (201, 202))
+			self.assertIn(self.post(body, headers=delivery).status_code, (200, 202))  # the same delivery again
+			# the standard header wins when a sender has both
+			self.post(event_id="ours-1", headers={"X-CCE-Intelligence-Delivery-Id": "theirs-1"})
+			# a source that names one still has to send one of the two
+			self.assertEqual(self.post(headers={"X-Source-Event-Id": None}).status_code, 400)
+		stored = frappe.get_all(EVENT, filters={"source": self.source_name}, pluck="source_event_id")
+		self.assertEqual(sorted(stored), sorted([delivery["X-CCE-Intelligence-Delivery-Id"], "ours-1"]))
+
+	def test_the_other_event_id_header_must_be_a_header_name(self):
+		source = frappe.get_doc("FHIR Inbound Source", self.source_name)
+		source.event_id_header = "X Delivery: Id"
+		self.assertRaises(frappe.ValidationError, source.save, ignore_permissions=True)
+
+	def test_the_alert_a_care_engine_really_sends_is_accepted(self):
+		"""CCE's missed check-in alert: a CommunicationRequest without an id, posted to /fhir/Communication,
+		with its own delivery id header."""
+		source = frappe.get_doc("FHIR Inbound Source", self.source_name)
+		source.append("allowed_resource_types", {"resource_type": "Communication"})
+		source.event_id_header = "X-CCE-Intelligence-Delivery-Id"
+		source.save(ignore_permissions=True)
+		delivery = str(uuid.uuid4())
+		alert = {
+			"resourceType": "CommunicationRequest",
+			"identifier": [{"system": "http://openphc.org/fhir/intelligence-delivery-id", "value": delivery}],
+			"status": "active",
+			"subject": {"type": "Patient", "identifier": {
+				"system": "http://openphc.org/fhir/patient-upid", "value": self.upid}},
+			"payload": [{"contentString": "PHC alerted: referred patient has not checked in"}],
+		}
+		handlers = {"Communication": _handlers("ok_handler")["ServiceRequest"]}
+		with _hooks(fhir_inbound_handlers=handlers):
+			response = self.post(alert, resource_type="Communication", headers={
+				"X-Source-Event-Id": None, "X-CCE-Intelligence-Delivery-Id": delivery})
+		self.assertIn(response.status_code, (201, 202))
+		stored = frappe.db.get_value(EVENT, {"source": self.source_name}, ["resource_id", "status"], as_dict=True)
+		self.assertEqual(stored.resource_id, delivery)
+
+	def test_only_a_message_may_go_without_an_id_or_arrive_as_its_sibling(self):
+		with _hooks(fhir_inbound_handlers=_handlers("ok_handler")):
+			without_id = self.resource()
+			del without_id["id"]
+			self.assertEqual(self.post(without_id).status_code, 422)
+			self.assertEqual(self.post(self.resource(resourceType="CommunicationRequest")).status_code, 400)
+
 	def test_a_body_over_the_limit_is_refused(self):
 		big = self.resource(note="x" * (receive.MAX_BODY_BYTES + 10))
 		self.assertEqual(self.post(big).status_code, 413)

@@ -5,6 +5,8 @@
 that role has no DocPerms at all, which is what confines a leaked key to the one endpoint it is for. The one
 exception is opt-in (FHIR Sync Settings, `inbound_users_may_read`): then it may also hold FHIR Integration."""
 
+import re
+
 import frappe
 from frappe import _
 from frappe.model.document import Document
@@ -14,8 +16,14 @@ from fhir_gateway.inbound import INBOUND_ROLE, READ_ROLE, inbound_users_may_read
 _IMPLICIT_ROLES = {"All", "Guest", INBOUND_ROLE}
 
 
+_HEADER_NAME = re.compile(r"^[A-Za-z0-9-]{1,64}$")
+
+
 class FHIRInboundSource(Document):
 	def validate(self):
+		self.event_id_header = (self.event_id_header or "").strip()
+		if self.event_id_header and not _HEADER_NAME.match(self.event_id_header):
+			frappe.throw(_("The other event id header must be a header name: letters, digits and hyphens."))
 		for field in ("user", "user_next"):
 			user = self.get(field)
 			if user:

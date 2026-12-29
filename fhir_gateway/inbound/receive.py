@@ -53,6 +53,8 @@ def handle(resource_type):
 	if (request.content_length or 0) > MAX_BODY_BYTES:
 		return outcome.too_large()
 	event_id = frappe.get_request_header("X-Source-Event-Id") or ""
+	if not event_id and source.get("event_id_header"):
+		event_id = frappe.get_request_header(source.event_id_header) or ""
 	if not _ID.match(event_id):
 		return outcome.bad_request("X-Source-Event-Id is required (1-128 of A-Z a-z 0-9 . _ : -).")
 	correlation_id = frappe.get_request_header("X-Correlation-Id")
@@ -68,7 +70,7 @@ def handle(resource_type):
 		return outcome.bad_request(
 			"The body must be a JSON object, nested no deeper than 32 levels, without NaN."
 		)
-	if parsed.get("resourceType") != resource_type and source.wire_format != "cloudevent":
+	if not adapters.accepts(resource_type, parsed.get("resourceType")) and source.wire_format != "cloudevent":
 		return outcome.bad_request(f"resourceType must be {resource_type}.")
 
 	event_hash = event_hash_for(source.name, event_id)
@@ -176,6 +178,8 @@ def _validate_and_queue(event, source, parsed, resource_type, settings):
 		return _reject(event, "invalid_resource", str(e), outcome.unprocessable)
 	upid = adapters.subject_upid(resource)
 	resource_id = resource.get("id")
+	if resource_id is None and resource_type in adapters.MESSAGE_TYPES:
+		resource_id = event.source_event_id  # a message is often sent without an id; its delivery identifies it
 	values = {
 		"resource_id": str(resource_id) if isinstance(resource_id, str | int) else None,
 		"subject_upid": upid,

@@ -6,12 +6,24 @@ class InvalidResource(Exception):
 	"""The body is not usable as a resource of the path's type."""
 
 
+# A message to a person arrives under either of these two names, with the same fields
+MESSAGE_TYPES = ("Communication", "CommunicationRequest")
+
+
+def accepts(resource_type, body_type):
+	"""Whether a body of `body_type` may be posted to the `resource_type` path. `/Communication` also takes a
+	CommunicationRequest; every other path takes its own type only."""
+	if resource_type == "Communication":
+		return body_type in MESSAGE_TYPES
+	return body_type == resource_type
+
+
 def unwrap(wire_format, body, resource_type):
 	"""The FHIR resource inside `body` for this source's wire format."""
 	if not isinstance(body, dict):
 		raise InvalidResource("The body must be a JSON object.")
 	resource = _ADAPTERS.get(wire_format or "fhir_resource", _fhir_resource)(body)
-	if resource.get("resourceType") != resource_type:
+	if not accepts(resource_type, resource.get("resourceType")):
 		raise InvalidResource(f"resourceType must be {resource_type}.")
 	if resource_type == "Bundle":
 		raise InvalidResource("Bundles are not accepted.")
